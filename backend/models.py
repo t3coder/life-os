@@ -25,3 +25,15 @@ class StudySession(Base):
     actual_minutes = Column(Integer)
     started_at = Column(DateTime(timezone=True), nullable=False)
     ended_at = Column(DateTime(timezone=True))  # empty while the session is running
+
+
+class NewsArticle(Base):
+    __tablename__ = "news_articles"
+
+    id = Column(Integer, primary_key=True)
+    title = Column(String, nullable=False)
+    description = Column(String)
+    url = Column(String, unique=True, nullable=False)  # unique: no two rows can share a url
+    source = Column(String)
+    published_at = Column(DateTime(timezone=True), nullable=False)
+    fetched_at = Column(DateTime(timezone=True), nullable=False)

@@ -1,17 +1,24 @@
+import os
 from datetime import date, datetime, timezone
 
+import httpx
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy import text
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from database import engine
-from models import Assignment, Base, StudySession
+from models import Assignment, Base, NewsArticle, StudySession
 
 # Create any tables from models.py that don't exist in the database yet
 Base.metadata.create_all(bind=engine)
+
+# Where the job market news comes from, and what to search for
+GNEWS_URL = "https://gnews.io/api/v4/search"
+NEWS_QUERY = "(hiring OR layoffs OR placements) AND software AND India"
 
 app = FastAPI()
 
@@ -73,6 +80,17 @@ class StudySessionOut(BaseModel):
     actual_minutes: int | None
     started_at: datetime
     ended_at: datetime | None
+
+
+# What the API sends back for a news article
+class NewsArticleOut(BaseModel):
+    id: int
+    title: str
+    description: str | None
+    url: str
+    source: str | None
+    published_at: datetime
+    fetched_at: datetime
 
 
 # ---------- Database session ----------
@@ -175,3 +193,61 @@ def end_study_session(id: int, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(study_session)
     return study_session
+
+
+@app.get("/news", response_model=list[NewsArticleOut])
+def list_news(db: Session = Depends(get_db)):
+    # The 30 latest articles, newest first
+    return db.query(NewsArticle).order_by(NewsArticle.published_at.desc()).limit(30).all()
+
+
+@app.post("/news/refresh")
+def refresh_news(db: Session = Depends(get_db)):
+    # database.py already loaded .env, so the key can be read from here
+    api_key = os.getenv("GNEWS_API_KEY")
+    if not api_key:
+        raise HTTPException(status_code=503, detail="GNEWS_API_KEY is missing. Add it to backend/.env")
+
+    # 1. Ask GNews for articles. The key goes in a header so it never appears in a url
+    try:
+        response = httpx.get(
+            GNEWS_URL,
+            params={"q": NEWS_QUERY, "lang": "en", "max": 10, "sortby": "publishedAt"},
+            headers={"X-Api-Key": api_key},
+            timeout=15,
+        )
+    except httpx.HTTPError:
+        raise HTTPException(status_code=502, detail="Could not reach GNews. Check your internet")
+
+    if response.status_code != 200:
+        raise HTTPException(
+            status_code=502,
+            detail=f"GNews said no (error {response.status_code}). Check your API key and daily limit",
+        )
+
+    # 2. Turn each GNews article into a row for our table
+    now = datetime.now(timezone.utc)
+    rows = [
+        {
+            "title": article["title"],
+            "description": article["description"],
+            "url": article["url"],
+            "source": article["source"]["name"],
+            "published_at": datetime.fromisoformat(article["publishedAt"]),
+            "fetched_at": now,
+        }
+        for article in response.json()["articles"]
+    ]
+    if not rows:
+        return {"added": 0}
+
+    # 3. Save them. If a url is already in the table, that article is skipped.
+    # "returning" gives back the id of each article that was really added
+    new_ids = db.scalars(
+        insert(NewsArticle)
+        .values(rows)
+        .on_conflict_do_nothing(index_elements=["url"])
+        .returning(NewsArticle.id)
+    ).all()
+    db.commit()
+    return {"added": len(new_ids)}

@@ -1,0 +1,93 @@
+/* The colours, like var(--border), come from index.css */
+
+.news {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 0 20px 40px;
+  box-sizing: border-box;
+  text-align: left;
+}
+
+.news-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.news-header h2 {
+  margin: 0;
+}
+
+.news button {
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--accent-border);
+  border-radius: 6px;
+  background: var(--accent-bg);
+  color: var(--text-h);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.news button:hover {
+  border-color: var(--accent);
+}
+
+.news button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---------- Cards ---------- */
+
+.news-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.news-card {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 15px;
+  overflow-wrap: anywhere; /* long words wrap instead of spilling out */
+}
+
+.news-card h3 {
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.news-card a {
+  color: var(--text-h);
+}
+
+.news-card a:hover {
+  color: var(--accent);
+}
+
+.news-details {
+  margin-top: 8px;
+  font-size: 14px;
+}
+
+/* ---------- Messages ---------- */
+
+.news-message,
+.news-error {
+  margin-bottom: 16px;
+}
+
+.news-error {
+  color: #d92d20;
+}
