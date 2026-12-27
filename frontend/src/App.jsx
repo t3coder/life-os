@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import Assignments from "./Assignments.jsx";
+import FocusTimer from "./FocusTimer.jsx";
 
 function App() {
   const [status, setStatus] = useState("checking...");
@@ -14,6 +15,7 @@ function App() {
   return (
     <>
       <h1>Backend: {status}</h1>
+      <FocusTimer />
       <Assignments />
     </>
   );

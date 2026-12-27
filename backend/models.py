@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Date, Boolean
+from sqlalchemy import Column, Integer, String, Date, DateTime, Boolean
 from sqlalchemy.orm import declarative_base
 
 Base = declarative_base()
@@ -13,3 +13,15 @@ class Assignment(Base):
     done = Column(Boolean, default=False)
     estimated_minutes = Column(Integer)
     actual_minutes = Column(Integer)
+
+
+class StudySession(Base):
+    __tablename__ = "study_sessions"
+
+    id = Column(Integer, primary_key=True)
+    subject = Column(String, nullable=False)
+    topic = Column(String)
+    planned_minutes = Column(Integer)
+    actual_minutes = Column(Integer)
+    started_at = Column(DateTime(timezone=True), nullable=False)
+    ended_at = Column(DateTime(timezone=True))  # empty while the session is running

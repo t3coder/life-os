@@ -1,0 +1,165 @@
+/* The colours, like var(--border), come from index.css */
+
+.focus-timer {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 0 20px 40px;
+  box-sizing: border-box;
+  text-align: left;
+}
+
+.focus-timer h3 {
+  margin: 0 0 4px;
+  color: var(--text-h);
+  font-size: 18px;
+  font-weight: 500;
+}
+
+/* ---------- Form ---------- */
+
+.focus-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.focus-form label {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 140px;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.focus-form input {
+  width: 100%;
+  height: 40px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text-h);
+  font: inherit;
+  font-size: 16px;
+}
+
+/* ---------- Buttons ---------- */
+
+.focus-timer button {
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--accent-border);
+  border-radius: 6px;
+  background: var(--accent-bg);
+  color: var(--text-h);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.focus-timer button:hover {
+  border-color: var(--accent);
+}
+
+.focus-timer button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---------- Running session ---------- */
+
+.focus-running {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--accent-border);
+  border-radius: 8px;
+}
+
+.focus-info {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere; /* long words wrap instead of spilling out */
+}
+
+.focus-info p {
+  font-size: 15px;
+}
+
+.focus-clock {
+  color: var(--text-h);
+  font-size: 36px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums; /* every digit has the same width, so it doesn't jump */
+}
+
+/* ---------- Floating mini window ---------- */
+
+.focus-mini {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 100vh;
+  padding: 12px;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.focus-mini-subject {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text-h);
+  white-space: nowrap;
+  text-overflow: ellipsis; /* a long subject ends in "..." */
+}
+
+.focus-mini-nudge {
+  font-size: 14px;
+}
+
+/* ---------- Recent sessions ---------- */
+
+.focus-timer .focus-recent-title {
+  margin-top: 24px;
+}
+
+.focus-recent {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+}
+
+.focus-recent li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.focus-minutes {
+  flex-shrink: 0;
+}
+
+/* ---------- Messages ---------- */
+
+.focus-error {
+  margin: 12px 0;
+  color: #d92d20;
+}
+
+.focus-hint {
+  margin-top: 8px;
+  font-size: 14px;
+}
