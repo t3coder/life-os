@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Assignments from "./Assignments.jsx";
 
 function App() {
   const [status, setStatus] = useState("checking...");
@@ -10,7 +11,12 @@ function App() {
       .catch(() => setStatus("not connected"));
   }, []);
 
-  return <h1>Backend: {status}</h1>;
+  return (
+    <>
+      <h1>Backend: {status}</h1>
+      <Assignments />
+    </>
+  );
 }
 
 export default App;
