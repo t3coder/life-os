@@ -1,0 +1,118 @@
+/* Shared by Football.jsx, Food.jsx and Sleep.jsx.
+   The colours, like var(--border), come from index.css */
+
+.log {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 0 20px 40px;
+  box-sizing: border-box;
+  text-align: left;
+}
+
+/* ---------- Form ---------- */
+
+.log-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 16px 0 24px;
+}
+
+.log-form label {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 80px;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.log-form .log-medium {
+  flex-basis: 140px;
+}
+
+.log-form .log-wide {
+  flex-basis: 220px;
+}
+
+.log-form input,
+.log-form select {
+  width: 100%;
+  height: 40px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text-h);
+  font: inherit;
+  font-size: 16px;
+}
+
+/* ---------- Buttons ---------- */
+
+.log button {
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--accent-border);
+  border-radius: 6px;
+  background: var(--accent-bg);
+  color: var(--text-h);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.log button:hover {
+  border-color: var(--accent);
+}
+
+.log button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---------- List ---------- */
+
+.log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.log-list li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.log-info {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  overflow-wrap: anywhere; /* long words wrap instead of spilling out */
+}
+
+.log-title {
+  color: var(--text-h);
+  font-size: 18px;
+}
+
+/* "training" is shown as "Training" */
+.log-title::first-letter {
+  text-transform: uppercase;
+}
+
+/* ---------- Messages ---------- */
+
+.log-error {
+  margin-bottom: 16px;
+  color: #d92d20;
+}

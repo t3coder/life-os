@@ -1,17 +1,26 @@
 import os
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timezone
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from database import engine
-from models import Assignment, Base, NewsArticle, StudySession
+from models import (
+    Assignment,
+    Base,
+    FootballSession,
+    Meal,
+    NewsArticle,
+    SleepLog,
+    StudySession,
+    Workout,
+)
 
 # Create any tables from models.py that don't exist in the database yet
 Base.metadata.create_all(bind=engine)
@@ -91,6 +100,126 @@ class NewsArticleOut(BaseModel):
     source: str | None
     published_at: datetime
     fetched_at: datetime
+
+
+# The schemas below have a field called "date", the same name as Python's date type.
+# This second name for the type stops the two from getting mixed up
+DateType = date
+
+
+# What the user sends to log a workout (weight and notes are optional)
+class WorkoutCreate(BaseModel):
+    date: DateType
+    exercise: str
+    sets: int
+    reps: int
+    weight_kg: float | None = None
+    notes: str | None = None
+
+
+# What the user sends to update a workout (every field can be left out)
+class WorkoutUpdate(BaseModel):
+    date: DateType = None
+    exercise: str = None
+    sets: int = None
+    reps: int = None
+    weight_kg: float | None = None
+    notes: str | None = None
+
+
+# What the API sends back for a workout
+class WorkoutOut(BaseModel):
+    id: int
+    date: DateType
+    exercise: str
+    sets: int
+    reps: int
+    weight_kg: float | None
+    notes: str | None
+
+
+# Football: what the user sends to add, what they send to update, and what comes back
+class FootballCreate(BaseModel):
+    date: DateType
+    type: str
+    minutes: int
+    goals: int = 0
+    assists: int = 0
+    notes: str | None = None
+
+
+class FootballUpdate(BaseModel):
+    date: DateType = None
+    type: str = None
+    minutes: int = None
+    goals: int = None
+    assists: int = None
+    notes: str | None = None
+
+
+class FootballOut(BaseModel):
+    id: int
+    date: DateType
+    type: str
+    minutes: int
+    goals: int
+    assists: int
+    notes: str | None
+
+
+# Food: add, update, and what comes back
+class MealCreate(BaseModel):
+    date: DateType
+    meal_type: str
+    description: str
+    calories: int | None = None
+    protein_g: float | None = None
+
+
+class MealUpdate(BaseModel):
+    date: DateType = None
+    meal_type: str = None
+    description: str = None
+    calories: int | None = None
+    protein_g: float | None = None
+
+
+class MealOut(BaseModel):
+    id: int
+    date: DateType
+    meal_type: str
+    description: str
+    calories: int | None
+    protein_g: float | None
+
+
+# Sleep: add, update, and what comes back.
+# The user doesn't send "hours", because the backend works it out.
+# ge=1 means "at least 1" and le=5 means "at most 5"
+class SleepCreate(BaseModel):
+    date: DateType
+    bed_time: time
+    wake_time: time
+    quality: int = Field(ge=1, le=5)
+    notes: str | None = None
+
+
+class SleepUpdate(BaseModel):
+    date: DateType = None
+    bed_time: time = None
+    wake_time: time = None
+    quality: int = Field(default=None, ge=1, le=5)
+    notes: str | None = None
+
+
+class SleepOut(BaseModel):
+    id: int
+    date: DateType
+    bed_time: time
+    wake_time: time
+    hours: float
+    quality: int
+    notes: str | None
 
 
 # ---------- Database session ----------
@@ -251,3 +380,176 @@ def refresh_news(db: Session = Depends(get_db)):
     ).all()
     db.commit()
     return {"added": len(new_ids)}
+
+
+@app.get("/workouts", response_model=list[WorkoutOut])
+def list_workouts(db: Session = Depends(get_db)):
+    # Newest date first. On the same day, the one logged last comes first
+    return db.query(Workout).order_by(Workout.date.desc(), Workout.id.desc()).all()
+
+
+@app.post("/workouts", response_model=WorkoutOut, status_code=201)
+def create_workout(data: WorkoutCreate, db: Session = Depends(get_db)):
+    workout = Workout(**data.model_dump())
+    db.add(workout)
+    db.commit()
+    db.refresh(workout)
+    return workout
+
+
+@app.patch("/workouts/{id}", response_model=WorkoutOut)
+def update_workout(id: int, data: WorkoutUpdate, db: Session = Depends(get_db)):
+    workout = db.get(Workout, id)
+    if workout is None:
+        raise HTTPException(status_code=404, detail="Workout not found")
+
+    # Only change the fields the user actually sent
+    for field, value in data.model_dump(exclude_unset=True).items():
+        setattr(workout, field, value)
+
+    db.commit()
+    db.refresh(workout)
+    return workout
+
+
+@app.delete("/workouts/{id}", status_code=204)
+def delete_workout(id: int, db: Session = Depends(get_db)):
+    workout = db.get(Workout, id)
+    if workout is None:
+        raise HTTPException(status_code=404, detail="Workout not found")
+
+    db.delete(workout)
+    db.commit()
+
+
+# ---------- Football ----------
+
+@app.get("/football", response_model=list[FootballOut])
+def list_football_sessions(db: Session = Depends(get_db)):
+    return db.query(FootballSession).order_by(FootballSession.date.desc(), FootballSession.id.desc()).all()
+
+
+@app.post("/football", response_model=FootballOut, status_code=201)
+def create_football_session(data: FootballCreate, db: Session = Depends(get_db)):
+    football_session = FootballSession(**data.model_dump())
+    db.add(football_session)
+    db.commit()
+    db.refresh(football_session)
+    return football_session
+
+
+@app.patch("/football/{id}", response_model=FootballOut)
+def update_football_session(id: int, data: FootballUpdate, db: Session = Depends(get_db)):
+    football_session = db.get(FootballSession, id)
+    if football_session is None:
+        raise HTTPException(status_code=404, detail="Football session not found")
+
+    for field, value in data.model_dump(exclude_unset=True).items():
+        setattr(football_session, field, value)
+
+    db.commit()
+    db.refresh(football_session)
+    return football_session
+
+
+@app.delete("/football/{id}", status_code=204)
+def delete_football_session(id: int, db: Session = Depends(get_db)):
+    football_session = db.get(FootballSession, id)
+    if football_session is None:
+        raise HTTPException(status_code=404, detail="Football session not found")
+
+    db.delete(football_session)
+    db.commit()
+
+
+# ---------- Food ----------
+
+@app.get("/meals", response_model=list[MealOut])
+def list_meals(db: Session = Depends(get_db)):
+    return db.query(Meal).order_by(Meal.date.desc(), Meal.id.desc()).all()
+
+
+@app.post("/meals", response_model=MealOut, status_code=201)
+def create_meal(data: MealCreate, db: Session = Depends(get_db)):
+    meal = Meal(**data.model_dump())
+    db.add(meal)
+    db.commit()
+    db.refresh(meal)
+    return meal
+
+
+@app.patch("/meals/{id}", response_model=MealOut)
+def update_meal(id: int, data: MealUpdate, db: Session = Depends(get_db)):
+    meal = db.get(Meal, id)
+    if meal is None:
+        raise HTTPException(status_code=404, detail="Meal not found")
+
+    for field, value in data.model_dump(exclude_unset=True).items():
+        setattr(meal, field, value)
+
+    db.commit()
+    db.refresh(meal)
+    return meal
+
+
+@app.delete("/meals/{id}", status_code=204)
+def delete_meal(id: int, db: Session = Depends(get_db)):
+    meal = db.get(Meal, id)
+    if meal is None:
+        raise HTTPException(status_code=404, detail="Meal not found")
+
+    db.delete(meal)
+    db.commit()
+
+
+# ---------- Sleep ----------
+
+# Works out the hours between going to bed and waking up
+def get_sleep_hours(bed_time, wake_time):
+    bed_minutes = bed_time.hour * 60 + bed_time.minute
+    wake_minutes = wake_time.hour * 60 + wake_time.minute
+    # % (24 * 60) handles midnight: 23:00 to 07:00 becomes 8 hours, not -16
+    minutes_asleep = (wake_minutes - bed_minutes) % (24 * 60)
+    return round(minutes_asleep / 60, 2)
+
+
+@app.get("/sleep", response_model=list[SleepOut])
+def list_sleep_logs(db: Session = Depends(get_db)):
+    return db.query(SleepLog).order_by(SleepLog.date.desc(), SleepLog.id.desc()).all()
+
+
+@app.post("/sleep", response_model=SleepOut, status_code=201)
+def create_sleep_log(data: SleepCreate, db: Session = Depends(get_db)):
+    hours = get_sleep_hours(data.bed_time, data.wake_time)
+    sleep_log = SleepLog(**data.model_dump(), hours=hours)
+    db.add(sleep_log)
+    db.commit()
+    db.refresh(sleep_log)
+    return sleep_log
+
+
+@app.patch("/sleep/{id}", response_model=SleepOut)
+def update_sleep_log(id: int, data: SleepUpdate, db: Session = Depends(get_db)):
+    sleep_log = db.get(SleepLog, id)
+    if sleep_log is None:
+        raise HTTPException(status_code=404, detail="Sleep log not found")
+
+    for field, value in data.model_dump(exclude_unset=True).items():
+        setattr(sleep_log, field, value)
+
+    # The times may have changed, so work out the hours again
+    sleep_log.hours = get_sleep_hours(sleep_log.bed_time, sleep_log.wake_time)
+
+    db.commit()
+    db.refresh(sleep_log)
+    return sleep_log
+
+
+@app.delete("/sleep/{id}", status_code=204)
+def delete_sleep_log(id: int, db: Session = Depends(get_db)):
+    sleep_log = db.get(SleepLog, id)
+    if sleep_log is None:
+        raise HTTPException(status_code=404, detail="Sleep log not found")
+
+    db.delete(sleep_log)
+    db.commit()

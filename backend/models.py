@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Date, DateTime, Boolean
+from sqlalchemy import Column, Integer, String, Date, DateTime, Boolean, Float, Time
 from sqlalchemy.orm import declarative_base
 
 Base = declarative_base()
@@ -37,3 +37,50 @@ class NewsArticle(Base):
     source = Column(String)
     published_at = Column(DateTime(timezone=True), nullable=False)
     fetched_at = Column(DateTime(timezone=True), nullable=False)
+
+
+class Workout(Base):
+    __tablename__ = "workouts"
+
+    id = Column(Integer, primary_key=True)
+    date = Column(Date, nullable=False)
+    exercise = Column(String, nullable=False)
+    sets = Column(Integer, nullable=False)
+    reps = Column(Integer, nullable=False)
+    weight_kg = Column(Float)  # Float allows decimals like 22.5. Empty means no weight used
+    notes = Column(String)
+
+
+class FootballSession(Base):
+    __tablename__ = "football_sessions"
+
+    id = Column(Integer, primary_key=True)
+    date = Column(Date, nullable=False)
+    type = Column(String, nullable=False)  # for example "training" or "match"
+    minutes = Column(Integer, nullable=False)
+    goals = Column(Integer, nullable=False)
+    assists = Column(Integer, nullable=False)
+    notes = Column(String)
+
+
+class Meal(Base):
+    __tablename__ = "meals"
+
+    id = Column(Integer, primary_key=True)
+    date = Column(Date, nullable=False)
+    meal_type = Column(String, nullable=False)  # for example "breakfast" or "lunch"
+    description = Column(String, nullable=False)
+    calories = Column(Integer)
+    protein_g = Column(Float)
+
+
+class SleepLog(Base):
+    __tablename__ = "sleep_logs"
+
+    id = Column(Integer, primary_key=True)
+    date = Column(Date, nullable=False)  # the day you woke up
+    bed_time = Column(Time, nullable=False)
+    wake_time = Column(Time, nullable=False)
+    hours = Column(Float, nullable=False)  # worked out by the backend
+    quality = Column(Integer, nullable=False)  # 1 (bad) to 5 (great)
+    notes = Column(String)
