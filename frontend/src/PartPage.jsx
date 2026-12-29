@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import Complete from "./Complete.jsx";
 import Food from "./Food.jsx";
-import Football from "./Football.jsx";
 import Fun from "./Fun.jsx";
+import GearButton from "./GearButton.jsx";
 import Gym from "./Gym.jsx";
 import { Stage } from "./object3d/Stage.js";
 import { PARTS } from "./parts.js";
 import Sleep from "./Sleep.jsx";
+import Sports from "./Sports.jsx";
 import Study from "./Study.jsx";
 import Today from "./Today.jsx";
 import { useControls } from "./useControls.js";
@@ -17,7 +18,7 @@ const DASHBOARDS = {
   today: { title: "Tasks, targets and progress", Dashboard: Today },
   study: { title: "Timer, exams and assignments", Dashboard: Study },
   gym: { title: "Sets, reps and weights", Dashboard: Gym },
-  football: { title: "Sessions, goals and calories", Dashboard: Football },
+  sports: { title: "Sessions, minutes and calories", Dashboard: Sports },
   food: { title: "Protein and calories", Dashboard: Food },
   sleep: { title: "Nights and averages", Dashboard: Sleep },
   fun: { title: "Movies and games", Dashboard: Fun },
@@ -26,11 +27,12 @@ const DASHBOARDS = {
 // The page of one part. It has three slides next to each other:
 //   1. the front: the big object and the most important number
 //   2. the dashboard of this part
-//   3. the complete dashboard, with every part
+//   3. the overview, with every part
 //
 // part is where you want to be, or null for the home page.
+// isCovered is true while Settings lies on top.
 // shown is the part on the screen. The two are different for a moment, while the old object flies away
-function PartPage({ part, startRef, homeRef, stageRef, now, words, lists, onOpen, onHome }) {
+function PartPage({ part, isCovered, startRef, homeRef, stageRef, now, words, lists, onOpen, onHome, onSettings }) {
   const pageRef = useRef(null);
   const [shown, setShown] = useState(part ?? PARTS[0]);
 
@@ -47,7 +49,7 @@ function PartPage({ part, startRef, homeRef, stageRef, now, words, lists, onOpen
     startRef.current = null;
   }, [part, startRef, stageRef]);
 
-  const { handleWheel, handleTouchStart, handleTouchEnd } = useControls({ part, stageRef, onOpen, onHome });
+  const { handleWheel, handleTouchStart, handleTouchEnd } = useControls({ part, isCovered, stageRef, onOpen, onHome });
 
   const { label, big, sentence, facts } = words[shown.id];
   const hasTail = /[gpqy/]/.test(big); // letters that hang below the line need more room
@@ -70,7 +72,10 @@ function PartPage({ part, startRef, homeRef, stageRef, now, words, lists, onOpen
         <section className="front" aria-label={shown.name}>
           <header className="front-bar">
             <span className="date">{date}</span>
-            <button type="button" className="round-button up" aria-label="All parts" onClick={onHome} />
+            <div className="dashboard-buttons">
+              <button type="button" className="round-button up" aria-label="All parts" onClick={onHome} />
+              <GearButton onClick={onSettings} />
+            </div>
           </header>
           <div className="front-slot" />
           <div className="words">
@@ -108,7 +113,8 @@ function PartPage({ part, startRef, homeRef, stageRef, now, words, lists, onOpen
             </div>
             <div className="dashboard-buttons">
               <button type="button" className="round-button left" aria-label="Back to the object" onClick={() => slide(0)} />
-              <button type="button" className="quiet-button" onClick={() => slide(2)}>Complete dashboard</button>
+              <button type="button" className="quiet-button" onClick={() => slide(2)}>Overview</button>
+              <GearButton onClick={onSettings} />
             </div>
           </header>
           <div className="dashboard-body">
@@ -118,22 +124,23 @@ function PartPage({ part, startRef, homeRef, stageRef, now, words, lists, onOpen
               const { Dashboard } = DASHBOARDS[id];
               return (
                 <div key={id} className="cards" hidden={id !== shown.id}>
-                  <Dashboard now={now} lists={lists} onOpen={onOpen} />
+                  <Dashboard now={now} lists={lists} onOpen={onOpen} onSettings={onSettings} />
                 </div>
               );
             })}
           </div>
         </section>
 
-        <section className="dashboard complete" aria-label="Complete dashboard">
+        <section className="dashboard complete" aria-label="Overview">
           <header className="dashboard-head">
             <div>
-              <h2>Complete dashboard</h2>
+              <h2>Overview</h2>
               <p>All parts on one page</p>
             </div>
             <div className="dashboard-buttons">
               <button type="button" className="round-button left" aria-label="Back" onClick={() => slide(1)} />
               <button type="button" className="round-button up" aria-label="All parts" onClick={onHome} />
+              <GearButton onClick={onSettings} />
             </div>
           </header>
           <div className="dashboard-body">

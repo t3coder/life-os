@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { API } from "./api.js";
+import Assistant from "./Assistant.jsx";
 import Dock from "./Dock.jsx";
 import { joinWorkouts } from "./gymSets.js";
 import Home from "./Home.jsx";
 import { preload } from "./object3d/preload.js";
 import PartPage from "./PartPage.jsx";
 import { getPart } from "./parts.js";
-import { getShirt, printShirt } from "./shirt.js";
+import Settings from "./Settings.jsx";
+import { printShirt } from "./shirt.js";
 import { summarise } from "./summary.js";
 import Toast from "./Toast.jsx";
 import { reloadAll, useLog, useStatus } from "./useLog.js";
@@ -14,12 +16,15 @@ import { useTargets } from "./useTargets.js";
 
 // The addresses of all the lists below
 const ALL_LISTS = [
-  "assignments", "study-sessions", "subjects", "workouts", "workout-sets", "football", "meals", "sleep", "tasks", "fun", "targets",
+  "assignments", "study-sessions", "subjects", "workouts", "workout-sets", "football", "sports", "meals", "sleep", "tasks", "fun", "targets",
 ].map((name) => `${API}/${name}`);
 
 // The address bar remembers which part is open: "/#gym" is Gym, and without a # you are home.
 // So a refresh keeps your place, and the browser's Back button works
 const readAddress = () => getPart(window.location.hash.slice(1));
+
+// "/#settings" is not a part. It lies on top of the page you came from
+const isAtSettings = () => window.location.hash === "#settings";
 
 // The time now. It changes every minute, or every second while a focus timer runs
 function useNow(everySecond) {
@@ -43,7 +48,8 @@ function useLists() {
     subjects: useLog(`${API}/subjects`).items,
     // The older workouts and the new sets, in one list
     workouts: joinWorkouts(useLog(`${API}/workouts`).items, useLog(`${API}/workout-sets`).items),
-    football: useLog(`${API}/football`).items,
+    played: useLog(`${API}/football`).items, // the sessions of every sport
+    sports: useLog(`${API}/sports`).items,
     meals: useLog(`${API}/meals`).items,
     sleep: useLog(`${API}/sleep`).items,
     tasks: useLog(`${API}/tasks`).items,
@@ -54,6 +60,9 @@ function useLists() {
 
 function App() {
   const [part, setPart] = useState(readAddress);
+  // null, or { section } while Settings is open. section says where to scroll to
+  const [settings, setSettings] = useState(() => (isAtSettings() ? {} : null));
+  const gearRef = useRef(null); // what was clicked to open Settings, to go back to
   const homeRef = useRef(null);
   const stageRef = useRef(null); // moves the big object (object3d/Stage.js)
   const startRef = useRef(null); // what was clicked, so the jump can start there
@@ -69,6 +78,11 @@ function App() {
   useEffect(() => {
     const update = () => {
       goingBackRef.current = false;
+      if (isAtSettings()) {
+        setSettings({});
+        return; // the page under it stays the same
+      }
+      setSettings(null);
       setPart(readAddress());
     };
     window.addEventListener("popstate", update);
@@ -77,9 +91,8 @@ function App() {
 
   // Print the name on the shirt, and load the other objects while nothing else is happening
   useEffect(() => {
-    const print = () => printShirt(getShirt());
-    print();
-    document.fonts.load('900 40px "Big Shoulders Display"').then(print); // again, in the right letters
+    printShirt();
+    document.fonts.load('900 40px "Big Shoulders Display"').then(printShirt); // again, in the right letters
     preload(["book", "clock", "dumbbell", "ball", "bowl", "lamp", "controller"]);
   }, []);
 
@@ -104,6 +117,30 @@ function App() {
     setPart(next);
   }
 
+  function openSettings(section) {
+    gearRef.current = document.activeElement;
+    window.history.pushState({ cameFromApp: true }, "", "#settings");
+    setSettings({ section });
+  }
+
+  function closeSettings() {
+    if (goingBackRef.current) return;
+    if (window.history.state?.cameFromApp) {
+      goingBackRef.current = true;
+      window.history.back(); // the same as the Back button
+    } else {
+      window.history.replaceState(null, "", part ? `#${part.id}` : window.location.pathname);
+      setSettings(null);
+    }
+  }
+
+  // When Settings closes, you are back at the gear that you clicked
+  const isInSettings = settings !== null;
+  useEffect(() => {
+    if (!isInSettings) return;
+    return () => gearRef.current?.focus({ preventScroll: true });
+  }, [isInSettings]);
+
   function goHome() {
     if (goingBackRef.current) return; // pressing Escape twice must not go back twice
     if (window.history.state?.cameFromHome) {
@@ -117,19 +154,26 @@ function App() {
 
   return (
     <div className="app">
-      <Home ref={homeRef} now={now} words={words} lists={lists} onOpen={openPart} />
-      <PartPage
-        part={part}
-        startRef={startRef}
-        homeRef={homeRef}
-        stageRef={stageRef}
-        now={now}
-        words={words}
-        lists={lists}
-        onOpen={openPart}
-        onHome={goHome}
-      />
-      <Dock part={part} onPick={openPart} />
+      {/* "inert": while Settings is on top, nothing under it can be clicked or reached with Tab */}
+      <div inert={isInSettings}>
+        <Home ref={homeRef} now={now} words={words} lists={lists} onOpen={openPart} onSettings={openSettings} />
+        <PartPage
+          part={part}
+          isCovered={isInSettings}
+          startRef={startRef}
+          homeRef={homeRef}
+          stageRef={stageRef}
+          now={now}
+          words={words}
+          lists={lists}
+          onOpen={openPart}
+          onHome={goHome}
+          onSettings={openSettings}
+        />
+        <Dock part={part} onPick={openPart} />
+      </div>
+      {isInSettings && <Settings section={settings.section} onBack={closeSettings} />}
+      <Assistant color={part?.color} />
 
       <Toast />
 

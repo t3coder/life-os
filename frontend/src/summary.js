@@ -23,6 +23,13 @@ const inLastWeek = (items, day) => {
   return items.filter((item) => week.includes(item.date));
 };
 
+export const FOOTBALL = "Football"; // the only sport with matches and training
+
+// "Football match" or "Badminton"
+export function saySession({ sport, type }) {
+  return sport === FOOTBALL && type !== "other" ? `${sport} ${type}` : sport;
+}
+
 // ---------- Small sums that the dashboards use too ----------
 
 // Finished study sessions that started on this day, in minutes
@@ -179,32 +186,36 @@ function getGymWords({ workouts }, day) {
   };
 }
 
-function getFootballWords({ football }, day) {
-  if (football.length === 0) {
+// played is every session, and sports is the list of your sports
+function getSportsWords({ played, sports }, day) {
+  if (played.length === 0) {
     return {
-      label: "No football yet",
-      big: "Kick off",
+      label: "No sport yet",
+      big: "Start",
       sentence: "Log your first session and it shows up here.",
       facts: [],
-      short: "No football yet",
+      short: "No sport yet",
     };
   }
 
-  const last = football[0];
-  const week = inLastWeek(football, day);
+  const last = played[0];
+  const week = inLastWeek(played, day);
   const calories = sum(week, "calories_burned");
   const when = sayDay(last.date, day).toLowerCase();
-  const played = formatMinutes(sum(week, "minutes"));
+  const time = formatMinutes(sum(week, "minutes"));
+  const [goals, assists] = [sum(week, "goals"), sum(week, "assists")];
+
+  // Goals only show if you played a sport that has them
+  const hasGoals = sports.some((sport) => sport.has_goals && week.some((session) => session.sport === sport.name));
+  const facts = [[calories > 0 ? calories.toLocaleString("en-IN") : NOTHING, "calories, estimated"]];
+  if (hasGoals) facts.push([goals, goals === 1 ? "goal" : "goals"], [assists, assists === 1 ? "assist" : "assists"]);
+  else facts.push([week.length, week.length === 1 ? "session" : "sessions"]);
   return {
     label: week.length > 0 ? "Played in the last 7 days" : "Your last session",
-    big: week.length > 0 ? played : sayDay(last.date, day),
-    sentence: `Last time: ${last.type}, ${formatMinutes(last.minutes)}, ${when}.`,
-    facts: [
-      [calories > 0 ? calories.toLocaleString("en-IN") : NOTHING, "calories, estimated"],
-      [sum(week, "goals"), sum(week, "goals") === 1 ? "goal" : "goals"],
-      [sum(week, "assists"), sum(week, "assists") === 1 ? "assist" : "assists"],
-    ],
-    short: week.length > 0 ? `${played} in 7 days` : `Last time ${when}`,
+    big: week.length > 0 ? time : sayDay(last.date, day),
+    sentence: `Last time: ${saySession(last)}, ${formatMinutes(last.minutes)}, ${when}.`,
+    facts,
+    short: week.length > 0 ? `${time} in 7 days` : `Last time ${when}`,
   };
 }
 
@@ -342,7 +353,7 @@ const WORDS = {
   today: getTodayWords,
   study: getStudyWords,
   gym: getGymWords,
-  football: getFootballWords,
+  sports: getSportsWords,
   food: getFoodWords,
   sleep: getSleepWords,
   fun: getFunWords,

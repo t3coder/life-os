@@ -3,7 +3,7 @@ import { PARTS } from "./parts.js";
 
 // Moving between the parts with the keyboard, the mouse wheel, or a swipe on a phone.
 // It gives back three functions that PartPage puts on its page
-export function useControls({ part, stageRef, onOpen, onHome }) {
+export function useControls({ part, isCovered, stageRef, onOpen, onHome }) {
   // Up is the part before this one, and down is the next one. Up from the first part goes home
   function move(direction) {
     if (stageRef.current.isBusy) return;
@@ -14,7 +14,7 @@ export function useControls({ part, stageRef, onOpen, onHome }) {
 
   // The keyboard: arrows move around and Escape goes home
   useEffect(() => {
-    if (!part) return;
+    if (!part || isCovered) return;
     function handleKey(event) {
       if (event.target.matches("input, select, textarea")) {
         if (event.key === "Escape") event.target.blur(); // stop typing, but stay here

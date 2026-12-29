@@ -8,7 +8,7 @@ import { DueSoon, Exams, SoFar, TopThree } from "./Today.jsx";
 
 // Every part on one page: a tile for each part, today's work, and the last 7 days
 function Complete({ now, words, lists, onOpen }) {
-  const { sessions, workouts, football, meals, sleep, subjects, targets } = lists;
+  const { sessions, workouts, played, meals, sleep, subjects, targets } = lists;
   const today = getDay(now);
 
   return (
@@ -39,8 +39,8 @@ function Complete({ now, words, lists, onOpen }) {
       <Exams today={today} subjects={subjects} onOpen={onOpen} />
       <WeekCard title="Gym sets, last 7 days" now={now} getValue={(day) => getSets(workouts, day)} />
       <WeekCard
-        title="Football, last 7 days" now={now} format={formatMinutes}
-        getValue={(day) => getTotal(football, "minutes", day)}
+        title="Sports, last 7 days" now={now} format={formatMinutes}
+        getValue={(day) => getTotal(played, "minutes", day)}
       />
       <WeekCard
         title="Protein, last 7 days" now={now} format={(n) => `${Math.round(n)} g`}

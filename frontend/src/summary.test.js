@@ -8,7 +8,7 @@ import { getDue, getKgLifted, getStudyMinutes, pickFun, sayDueDay, summarise } f
 const TODAY = "2026-12-28";
 const NOW = new Date("2026-12-28T10:00");
 const EMPTY = {
-  assignments: [], sessions: [], subjects: [], workouts: [], football: [],
+  assignments: [], sessions: [], subjects: [], workouts: [], played: [], sports: [],
   meals: [], sleep: [], tasks: [], fun: [], targets: {},
 };
 
@@ -67,6 +67,21 @@ test("protein counts down to the target, and never below it", () => {
   const lists = (protein_g) => ({ ...EMPTY, meals: [meal(protein_g)], targets: { protein_g: 130 } });
   assert.equal(summarise(lists(81), NOW, "ready").food.big, "49 g");
   assert.equal(summarise(lists(140), NOW, "ready").food.big, "Done");
+});
+
+test("sports: all minutes together, and goals only if a sport has them", () => {
+  const sports = [{ name: "Football", has_goals: true }, { name: "Badminton", has_goals: false }];
+  const badminton = { date: TODAY, sport: "Badminton", type: "other", minutes: 40, goals: 0, assists: 0, calories_burned: 305 };
+  const football = { ...badminton, sport: "Football", type: "match", minutes: 90, goals: 1, calories_burned: 925 };
+
+  const alone = summarise({ ...EMPTY, sports, played: [badminton] }, NOW, "ready").sports;
+  assert.equal(alone.sentence, "Last time: Badminton, 40m, today.");
+  assert.deepEqual(alone.facts, [["305", "calories, estimated"], [1, "session"]]);
+
+  const both = summarise({ ...EMPTY, sports, played: [football, badminton] }, NOW, "ready").sports;
+  assert.equal(both.big, "2h 10m");
+  assert.equal(both.sentence, "Last time: Football match, 1h 30m, today.");
+  assert.deepEqual(both.facts, [["1,230", "calories, estimated"], [1, "goal"], [0, "assists"]]);
 });
 
 test("every part has words, with no data at all and while the backend is off", () => {

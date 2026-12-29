@@ -48,6 +48,7 @@ export function joinWorkouts(workouts, sets) {
     weight_kg: set.weight_kg,
     notes: null,
     isSet: true,
+    set, // the set itself, to remove it
   }));
   return [...fromSets, ...workouts].sort((a, b) => b.date.localeCompare(a.date));
 }

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
+import { getPreference, setPreference, usePreference } from "./preferences.js";
 
 // The rest between two sets. It counts down, and then you hear three beeps and get a notification.
-// Your rest time is saved in this browser, so it is still the same next time
+// Your rest time and the sound are in Settings too (preferences.js)
 
 const canNotify = "Notification" in window;
 
@@ -35,6 +36,7 @@ function makeBeeps() {
 
 let beeps = null; // made once, the first time you rest
 function beep() {
+  if (!getPreference("sound")) return;
   beeps ??= new Audio(makeBeeps());
   beeps.currentTime = 0;
   beeps.play().catch(() => {}); // right after a refresh the browser blocks sound until you click something
@@ -43,7 +45,7 @@ function beep() {
 function notify(text) {
   if (!canNotify || Notification.permission !== "granted") return;
   try {
-    const message = new Notification("Rest is over", { body: text });
+    const message = new Notification("Rest is over", { body: text, silent: !getPreference("sound") });
     message.onclick = () => window.focus();
   } catch {
     // some phone browsers don't allow this kind of notification. The beeps still work
@@ -51,7 +53,7 @@ function notify(text) {
 }
 
 export function useRestTimer() {
-  const [length, setLength] = useState(() => Number(localStorage.getItem("rest-seconds")) || 90);
+  const length = usePreference("restSeconds");
   const [rest, setRest] = useState(null); // { end, text } while you rest, and null when you don't
   const [isOver, setIsOver] = useState(false); // true from the beeps until the next set
   const [now, setNow] = useState(() => Date.now());
@@ -92,8 +94,7 @@ export function useRestTimer() {
     // Makes the rest longer or shorter, also the one that is running now
     change(seconds) {
       const newLength = Math.min(600, Math.max(15, length + seconds));
-      localStorage.setItem("rest-seconds", newLength);
-      setLength(newLength);
+      setPreference("restSeconds", newLength);
       if (rest) setRest({ ...rest, end: rest.end + (newLength - length) * 1000 });
     },
   };

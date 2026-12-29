@@ -50,9 +50,9 @@ export class Stage {
     this.home.style.visibility = "";
   }
 
-  // ---------- Sliding sideways: the object, its dashboard, the complete dashboard ----------
+  // ---------- Sliding sideways: the object, its dashboard, the overview ----------
 
-  // 0 is the object, 1 is its dashboard and 2 is the complete dashboard
+  // 0 is the object, 1 is its dashboard and 2 is the overview
   get slideNumber() {
     return Math.round(this.track.scrollLeft / (this.track.clientWidth || 1));
   }
@@ -141,7 +141,7 @@ export class Stage {
     const direction = PARTS.indexOf(part) > PARTS.indexOf(previous) ? 1 : -1; // 1 is down, -1 is up
     this.page.style.setProperty("--direction", direction);
     if (view !== undefined) this.slide(view);
-    else if (this.slideNumber === 2) this.slide(1); // the complete dashboard is the same for every part
+    else if (this.slideNumber === 2) this.slide(1); // the overview is the same for every part
     if (LESS_MOTION) {
       this.scrollToTop();
       this.showObject(part, 0);

@@ -1,29 +1,13 @@
-import { useEffect, useState } from "react";
-import { getShirt, printShirt, saveShirt } from "./shirt.js";
-import { getSpinner } from "./object3d/Spinner.js";
+import { setPreference, usePreference } from "./preferences.js";
+import { printShirt } from "./shirt.js";
 
-// The two boxes to change the name and the number on the back of the shirt
+// The two boxes in Settings to change the name and the number on the back of the shirt
 function ShirtName() {
-  const [shirt, setShirt] = useState(getShirt);
-
-  // Turn the person around while you type, so you can see his back
-  useEffect(() => {
-    const person = getSpinner(document.querySelector(".home-person .object3d"));
-    if (!person) return;
-    person.settle();
-    // The shortest way from where he looks now to exactly half a turn
-    const before = person.own;
-    person.own += ((((180 - person.target) % 360) + 540) % 360) - 180;
-    return () => {
-      person.own = before;
-    };
-  }, []);
+  const shirt = usePreference("shirt");
 
   function change(changes) {
-    const newShirt = { ...shirt, ...changes };
-    setShirt(newShirt);
-    saveShirt(newShirt);
-    printShirt(newShirt);
+    setPreference("shirt", { ...shirt, ...changes });
+    printShirt();
   }
 
   return (
@@ -31,7 +15,7 @@ function ShirtName() {
       <label>
         Name
         <input
-          value={shirt.name} maxLength="12" autoComplete="off" autoFocus
+          value={shirt.name} maxLength="12" autoComplete="off"
           onChange={(e) => change({ name: e.target.value })}
         />
       </label>

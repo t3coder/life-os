@@ -1,0 +1,484 @@
+{
+  "about": "Home recipes of common Indian dishes. ingredients: grams in 100 g of the cooked dish. weights: grams of one piece, plate and so on, the first one is a normal serving. The numbers of each ingredient are for 100 g, from USDA (python check_dishes.py --update gets them again).",
+  "ingredients": {
+    "rice": {"usda_id": 169756, "usda_name": "Rice, white, long-grain, regular, raw, unenriched", "calories": 365, "protein_g": 7.13, "carbs_g": 80.0, "fat_g": 0.66},
+    "rice_flour": {"usda_id": 169714, "usda_name": "Rice flour, white, unenriched", "calories": 366, "protein_g": 5.95, "carbs_g": 80.1, "fat_g": 1.42},
+    "wheat_flour": {"usda_id": 168944, "usda_name": "Wheat flour, whole-grain, soft wheat", "calories": 332, "protein_g": 9.61, "carbs_g": 74.5, "fat_g": 1.95},
+    "white_flour": {"usda_id": 169761, "usda_name": "Wheat flour, white, all-purpose, unenriched", "calories": 364, "protein_g": 10.3, "carbs_g": 76.3, "fat_g": 0.98},
+    "semolina": {"usda_id": 168933, "usda_name": "Semolina, unenriched", "calories": 360, "protein_g": 12.7, "carbs_g": 72.8, "fat_g": 1.05},
+    "besan": {"usda_id": 174288, "usda_name": "Chickpea flour (besan)", "calories": 387, "protein_g": 22.4, "carbs_g": 57.8, "fat_g": 6.69},
+    "urad_dal": {"usda_id": 174259, "usda_name": "Mungo beans, mature seeds, raw", "calories": 341, "protein_g": 25.2, "carbs_g": 59.0, "fat_g": 1.64},
+    "moong_dal": {"usda_id": 174256, "usda_name": "Mung beans, mature seeds, raw", "calories": 347, "protein_g": 23.9, "carbs_g": 62.6, "fat_g": 1.15},
+    "toor_dal": {"usda_id": 172436, "usda_name": "Pigeon peas (red gram), mature seeds, raw", "calories": 343, "protein_g": 21.7, "carbs_g": 62.8, "fat_g": 1.49},
+    "kidney_beans": {"usda_id": 173744, "usda_name": "Beans, kidney, red, mature seeds, raw", "calories": 337, "protein_g": 22.5, "carbs_g": 61.3, "fat_g": 1.06},
+    "chickpeas": {"usda_id": 173756, "usda_name": "Chickpeas (garbanzo beans, bengal gram), mature seeds, raw", "calories": 378, "protein_g": 20.5, "carbs_g": 63.0, "fat_g": 6.04},
+    "potato": {"usda_id": 170440, "usda_name": "Potatoes, boiled, cooked without skin, flesh, without salt", "calories": 86.0, "protein_g": 1.71, "carbs_g": 20.0, "fat_g": 0.1},
+    "onion": {"usda_id": 170000, "usda_name": "Onions, raw", "calories": 40.0, "protein_g": 1.1, "carbs_g": 9.34, "fat_g": 0.1},
+    "tomato": {"usda_id": 170457, "usda_name": "Tomatoes, red, ripe, raw, year round average", "calories": 18.0, "protein_g": 0.88, "carbs_g": 3.89, "fat_g": 0.2},
+    "peas": {"usda_id": 170419, "usda_name": "Peas, green, raw", "calories": 81.0, "protein_g": 5.42, "carbs_g": 14.4, "fat_g": 0.4},
+    "cauliflower": {"usda_id": 169986, "usda_name": "Cauliflower, raw", "calories": 25.0, "protein_g": 1.92, "carbs_g": 4.97, "fat_g": 0.28},
+    "spinach": {"usda_id": 168462, "usda_name": "Spinach, raw", "calories": 23.0, "protein_g": 2.86, "carbs_g": 3.63, "fat_g": 0.39},
+    "carrot": {"usda_id": 170393, "usda_name": "Carrots, raw", "calories": 41.0, "protein_g": 0.93, "carbs_g": 9.58, "fat_g": 0.24},
+    "capsicum": {"usda_id": 170427, "usda_name": "Peppers, sweet, green, raw", "calories": 20.0, "protein_g": 0.86, "carbs_g": 4.64, "fat_g": 0.17},
+    "coriander": {"usda_id": 169997, "usda_name": "Coriander (cilantro) leaves, raw", "calories": 23.0, "protein_g": 2.13, "carbs_g": 3.67, "fat_g": 0.52},
+    "mint": {"usda_id": 173475, "usda_name": "Spearmint, fresh", "calories": 44.0, "protein_g": 3.29, "carbs_g": 8.41, "fat_g": 0.73},
+    "coconut": {"usda_id": 170169, "usda_name": "Nuts, coconut meat, raw", "calories": 354, "protein_g": 3.33, "carbs_g": 15.2, "fat_g": 33.5},
+    "tamarind": {"usda_id": 167763, "usda_name": "Tamarinds, raw", "calories": 239, "protein_g": 2.8, "carbs_g": 62.5, "fat_g": 0.6},
+    "peanuts": {"usda_id": 172430, "usda_name": "Peanuts, all types, raw", "calories": 567, "protein_g": 25.8, "carbs_g": 16.1, "fat_g": 49.2},
+    "cashews": {"usda_id": 170162, "usda_name": "Nuts, cashew nuts, raw", "calories": 553, "protein_g": 18.2, "carbs_g": 30.2, "fat_g": 43.8},
+    "oil": {"usda_id": 171025, "usda_name": "Oil, sunflower, linoleic, (approx. 65%)", "calories": 884, "protein_g": 0, "carbs_g": 0, "fat_g": 100},
+    "ghee": {"usda_id": 171314, "usda_name": "Butter, Clarified butter (ghee)", "calories": 900, "protein_g": 0, "carbs_g": 0, "fat_g": 100},
+    "butter": {"usda_id": 173410, "usda_name": "Butter, salted", "calories": 717, "protein_g": 0.85, "carbs_g": 0.06, "fat_g": 81.1},
+    "milk": {"usda_id": 171265, "usda_name": "Milk, whole, 3.25% milkfat, with added vitamin D", "calories": 61.0, "protein_g": 3.15, "carbs_g": 4.8, "fat_g": 3.25},
+    "milk_powder": {"usda_id": 170876, "usda_name": "Milk, dry, whole, with added vitamin D", "calories": 496, "protein_g": 26.3, "carbs_g": 38.4, "fat_g": 26.7},
+    "curd": {"usda_id": 171284, "usda_name": "Yogurt, plain, whole milk", "calories": 61.0, "protein_g": 3.47, "carbs_g": 4.66, "fat_g": 3.25},
+    "cream": {"usda_id": 170859, "usda_name": "Cream, fluid, heavy whipping", "calories": 340, "protein_g": 2.84, "carbs_g": 2.84, "fat_g": 36.1},
+    "paneer": {"usda_id": 2705740, "usda_name": "Cheese, paneer", "calories": 299, "protein_g": 15.9, "carbs_g": 22.5, "fat_g": 15.5},
+    "egg": {"usda_id": 171287, "usda_name": "Egg, whole, raw, fresh", "calories": 143, "protein_g": 12.6, "carbs_g": 0.72, "fat_g": 9.51},
+    "chicken": {"usda_id": 173627, "usda_name": "Chicken, broilers or fryers, dark meat, thigh, meat only, raw", "calories": 121, "protein_g": 19.7, "carbs_g": 0, "fat_g": 4.12},
+    "sugar": {"usda_id": 169655, "usda_name": "Sugars, granulated", "calories": 387, "protein_g": 0, "carbs_g": 100, "fat_g": 0},
+    "tea": {"usda_id": 173227, "usda_name": "Beverages, tea, black, brewed, prepared with tap water", "calories": 1.0, "protein_g": 0, "carbs_g": 0.3, "fat_g": 0},
+    "coffee": {"usda_id": 171890, "usda_name": "Beverages, coffee, brewed, prepared with tap water", "calories": 1.0, "protein_g": 0.12, "carbs_g": 0, "fat_g": 0.02},
+    "water": {"usda_id": 173647, "usda_name": "Beverages, water, tap, drinking", "calories": 0.0, "protein_g": 0, "carbs_g": 0, "fat_g": 0}
+  },
+  "dishes": [
+    {
+      "name": "Poha",
+      "other_names": ["pohe", "powa", "aval", "avalakki", "flattened rice", "beaten rice", "kanda poha", "aloo poha", "rice flakes"],
+      "weights": {"plate": 150},
+      "ingredients": {"rice": 28, "oil": 4, "onion": 10, "potato": 8, "peanuts": 3, "water": 47}
+    },
+    {
+      "name": "Idli",
+      "other_names": ["idly", "idlee", "steamed idli", "rice idli"],
+      "weights": {"piece": 40, "plate": 120},
+      "ingredients": {"rice": 24, "urad_dal": 10, "water": 66}
+    },
+    {
+      "name": "Rava idli",
+      "other_names": ["rawa idli", "sooji idli", "suji idli"],
+      "weights": {"piece": 45, "plate": 135},
+      "ingredients": {"semolina": 25, "curd": 20, "oil": 3, "water": 52}
+    },
+    {
+      "name": "Dosa",
+      "other_names": ["dosai", "dose", "sada dosa", "dhosa", "thosai"],
+      "weights": {"piece": 80},
+      "ingredients": {"rice": 31, "urad_dal": 10, "oil": 5, "water": 54}
+    },
+    {
+      "name": "Masala dosa",
+      "other_names": ["masale dose", "aloo dosa", "potato dosa"],
+      "weights": {"piece": 180},
+      "ingredients": {"rice": 19, "urad_dal": 6, "potato": 28, "onion": 8, "oil": 5, "water": 34}
+    },
+    {
+      "name": "Rava dosa",
+      "other_names": ["rawa dosa", "sooji dosa"],
+      "weights": {"piece": 80},
+      "ingredients": {"semolina": 16, "rice_flour": 14, "white_flour": 5, "oil": 7, "water": 58}
+    },
+    {
+      "name": "Uttapam",
+      "other_names": ["uthappam", "uttappam", "onion uttapam"],
+      "weights": {"piece": 120},
+      "ingredients": {"rice": 27, "urad_dal": 9, "onion": 10, "tomato": 6, "oil": 4, "water": 44}
+    },
+    {
+      "name": "Appam",
+      "other_names": ["aappam", "palappam"],
+      "weights": {"piece": 70},
+      "ingredients": {"rice": 28, "coconut": 8, "sugar": 2, "water": 62}
+    },
+    {
+      "name": "Upma",
+      "other_names": ["uppuma", "uppma", "rava upma", "suji upma", "uppittu"],
+      "weights": {"plate": 180},
+      "ingredients": {"semolina": 20, "oil": 5, "onion": 8, "peas": 4, "carrot": 4, "urad_dal": 1, "water": 58}
+    },
+    {
+      "name": "Pongal",
+      "other_names": ["ven pongal", "khara pongal", "ghee pongal"],
+      "weights": {"plate": 200},
+      "ingredients": {"rice": 16, "moong_dal": 7, "ghee": 5, "cashews": 1, "water": 71}
+    },
+    {
+      "name": "Chapati",
+      "other_names": ["chapathi", "chappati", "chapatti", "roti", "rotti", "phulka", "fulka", "wheat roti"],
+      "weights": {"piece": 40},
+      "ingredients": {"wheat_flour": 68, "oil": 3, "water": 29}
+    },
+    {
+      "name": "Paratha",
+      "other_names": ["parantha", "parotta", "parota", "tawa paratha"],
+      "weights": {"piece": 80},
+      "ingredients": {"wheat_flour": 58, "ghee": 12, "water": 30}
+    },
+    {
+      "name": "Aloo paratha",
+      "other_names": ["potato paratha", "alu paratha", "aloo parantha"],
+      "weights": {"piece": 120},
+      "ingredients": {"wheat_flour": 42, "potato": 28, "oil": 8, "onion": 3, "water": 19}
+    },
+    {
+      "name": "Puri",
+      "other_names": ["poori", "pooris"],
+      "weights": {"piece": 25, "plate": 100},
+      "ingredients": {"wheat_flour": 62, "oil": 20, "water": 18}
+    },
+    {
+      "name": "Naan",
+      "other_names": ["nan", "butter naan", "tandoori naan"],
+      "weights": {"piece": 90},
+      "ingredients": {"white_flour": 60, "curd": 10, "oil": 4, "sugar": 1, "water": 25}
+    },
+    {
+      "name": "Bhatura",
+      "other_names": ["bhature", "batura"],
+      "weights": {"piece": 80},
+      "ingredients": {"white_flour": 54, "curd": 8, "oil": 15, "water": 23}
+    },
+    {
+      "name": "Plain rice",
+      "other_names": ["rice", "white rice", "steamed rice", "boiled rice", "cooked white rice", "chawal", "basmati rice", "annam"],
+      "weights": {"katori": 150, "plate": 200},
+      "ingredients": {"rice": 36, "water": 64}
+    },
+    {
+      "name": "Jeera rice",
+      "other_names": ["zeera rice", "cumin rice", "jira rice", "ghee rice"],
+      "weights": {"plate": 200, "katori": 150},
+      "ingredients": {"rice": 35, "ghee": 4, "water": 61}
+    },
+    {
+      "name": "Lemon rice",
+      "other_names": ["chitranna", "nimbu rice"],
+      "weights": {"plate": 200, "katori": 150},
+      "ingredients": {"rice": 33, "oil": 5, "peanuts": 3, "water": 59}
+    },
+    {
+      "name": "Curd rice",
+      "other_names": ["thayir sadam", "dahi chawal", "dahi rice", "yogurt rice", "mosaranna"],
+      "weights": {"bowl": 250, "katori": 150},
+      "ingredients": {"rice": 18, "curd": 45, "milk": 5, "oil": 1, "water": 31}
+    },
+    {
+      "name": "Veg biryani",
+      "other_names": ["vegetable biryani", "veg biriyani", "veg dum biryani"],
+      "weights": {"plate": 250},
+      "ingredients": {"rice": 24, "carrot": 5, "peas": 5, "potato": 6, "cauliflower": 4, "onion": 6, "curd": 4, "oil": 5, "water": 41}
+    },
+    {
+      "name": "Chicken biryani",
+      "other_names": ["chicken biriyani", "chicken dum biryani", "hyderabadi biryani"],
+      "weights": {"plate": 250},
+      "ingredients": {"rice": 22, "chicken": 30, "onion": 6, "curd": 5, "oil": 6, "water": 31}
+    },
+    {
+      "name": "Egg biryani",
+      "other_names": ["egg biriyani", "anda biryani"],
+      "weights": {"plate": 250},
+      "ingredients": {"rice": 23, "egg": 20, "onion": 7, "curd": 5, "oil": 5, "water": 40}
+    },
+    {
+      "name": "Veg pulao",
+      "other_names": ["pulao", "pulav", "pilaf", "vegetable pulao", "peas pulao", "matar pulao"],
+      "weights": {"plate": 200, "katori": 150},
+      "ingredients": {"rice": 27, "peas": 6, "carrot": 5, "onion": 4, "oil": 4, "water": 54}
+    },
+    {
+      "name": "Veg fried rice",
+      "other_names": ["fried rice", "vegetable fried rice"],
+      "weights": {"plate": 200},
+      "ingredients": {"rice": 29, "carrot": 6, "capsicum": 4, "onion": 5, "oil": 5, "water": 51}
+    },
+    {
+      "name": "Khichdi",
+      "other_names": ["khichri", "kichadi", "kichdi", "khichadi", "dal khichdi", "moong dal khichdi"],
+      "weights": {"bowl": 250, "katori": 150},
+      "ingredients": {"rice": 11, "moong_dal": 8, "ghee": 3, "onion": 3, "tomato": 3, "water": 72}
+    },
+    {
+      "name": "Dal",
+      "other_names": ["daal", "dhal", "dal tadka", "dal fry", "toor dal", "arhar dal", "yellow dal", "moong dal", "masoor dal", "varan", "pappu", "lentil curry"],
+      "weights": {"katori": 150},
+      "ingredients": {"toor_dal": 16, "onion": 3, "tomato": 5, "oil": 3, "water": 73}
+    },
+    {
+      "name": "Dal makhani",
+      "other_names": ["dal makhni", "maa ki dal", "black dal"],
+      "weights": {"katori": 150},
+      "ingredients": {"urad_dal": 11, "kidney_beans": 3, "butter": 6, "cream": 6, "tomato": 8, "onion": 4, "water": 62}
+    },
+    {
+      "name": "Sambar",
+      "other_names": ["sambhar", "sambaar", "saambar"],
+      "weights": {"katori": 150},
+      "ingredients": {"toor_dal": 7, "carrot": 5, "onion": 4, "tomato": 5, "tamarind": 1, "oil": 2, "water": 76}
+    },
+    {
+      "name": "Rasam",
+      "other_names": ["saaru", "chaaru", "tomato rasam", "pepper rasam"],
+      "weights": {"katori": 150},
+      "ingredients": {"toor_dal": 2, "tomato": 10, "tamarind": 1.5, "oil": 1, "water": 85.5}
+    },
+    {
+      "name": "Rajma",
+      "other_names": ["rajmah", "rajma masala", "rajma curry", "kidney bean curry"],
+      "weights": {"katori": 150},
+      "ingredients": {"kidney_beans": 18, "onion": 8, "tomato": 12, "oil": 4.5, "water": 57.5}
+    },
+    {
+      "name": "Chole",
+      "other_names": ["chhole", "chana masala", "channa masala", "chole masala", "choley", "chana curry", "chickpea curry"],
+      "weights": {"katori": 150},
+      "ingredients": {"chickpeas": 20, "onion": 8, "tomato": 10, "oil": 6, "water": 56}
+    },
+    {
+      "name": "Paneer",
+      "other_names": ["raw paneer", "paneer cubes", "cottage cheese paneer"],
+      "weights": {"serving": 100},
+      "ingredients": {"paneer": 100}
+    },
+    {
+      "name": "Paneer butter masala",
+      "other_names": ["paneer makhani", "butter paneer", "shahi paneer", "paneer butter"],
+      "weights": {"katori": 150},
+      "ingredients": {"paneer": 28, "butter": 5, "cream": 6, "cashews": 4, "tomato": 22, "onion": 8, "oil": 2, "water": 25}
+    },
+    {
+      "name": "Palak paneer",
+      "other_names": ["spinach paneer", "saag paneer"],
+      "weights": {"katori": 150},
+      "ingredients": {"paneer": 25, "spinach": 40, "onion": 8, "tomato": 5, "cream": 2, "oil": 5, "water": 15}
+    },
+    {
+      "name": "Matar paneer",
+      "other_names": ["mutter paneer", "mattar paneer", "peas paneer"],
+      "weights": {"katori": 150},
+      "ingredients": {"paneer": 22, "peas": 16, "onion": 8, "tomato": 15, "oil": 5, "water": 34}
+    },
+    {
+      "name": "Kadai paneer",
+      "other_names": ["kadhai paneer", "karahi paneer", "paneer masala"],
+      "weights": {"katori": 150},
+      "ingredients": {"paneer": 30, "capsicum": 15, "onion": 12, "tomato": 18, "oil": 7, "water": 18}
+    },
+    {
+      "name": "Paneer bhurji",
+      "other_names": ["paneer burji", "scrambled paneer"],
+      "weights": {"katori": 150},
+      "ingredients": {"paneer": 55, "onion": 15, "tomato": 15, "oil": 7, "water": 8}
+    },
+    {
+      "name": "Paneer tikka",
+      "other_names": ["paneer tika", "tandoori paneer"],
+      "weights": {"plate": 150},
+      "ingredients": {"paneer": 62, "curd": 12, "capsicum": 10, "onion": 8, "besan": 3, "oil": 5}
+    },
+    {
+      "name": "Chicken curry",
+      "other_names": ["chicken masala", "chicken gravy", "murgh curry", "chicken sabzi"],
+      "weights": {"bowl": 200, "katori": 150},
+      "ingredients": {"chicken": 55, "onion": 12, "tomato": 10, "curd": 4, "oil": 6, "water": 13}
+    },
+    {
+      "name": "Butter chicken",
+      "other_names": ["murgh makhani", "chicken makhani", "chicken butter masala"],
+      "weights": {"bowl": 200, "katori": 150},
+      "ingredients": {"chicken": 45, "butter": 6, "cream": 6, "cashews": 3, "tomato": 20, "onion": 5, "oil": 1, "water": 14}
+    },
+    {
+      "name": "Egg curry",
+      "other_names": ["anda curry", "egg masala", "egg gravy"],
+      "weights": {"bowl": 200, "katori": 150},
+      "ingredients": {"egg": 42, "onion": 14, "tomato": 14, "oil": 6, "water": 24}
+    },
+    {
+      "name": "Omelette",
+      "other_names": ["omelet", "omlet", "omlette", "masala omelette", "anda omelette"],
+      "weights": {"piece": 120},
+      "ingredients": {"egg": 82, "onion": 8, "tomato": 4, "oil": 6}
+    },
+    {
+      "name": "Boiled egg",
+      "other_names": ["egg", "eggs", "anda", "boiled anda", "hard boiled egg"],
+      "weights": {"piece": 50},
+      "ingredients": {"egg": 100}
+    },
+    {
+      "name": "Aloo gobi",
+      "other_names": ["alu gobi", "aloo gobhi", "potato cauliflower"],
+      "weights": {"katori": 150},
+      "ingredients": {"potato": 35, "cauliflower": 35, "onion": 8, "tomato": 8, "oil": 6, "water": 8}
+    },
+    {
+      "name": "Aloo sabzi",
+      "other_names": ["aloo sabji", "potato curry", "aloo curry", "aloo masala", "aloo ki sabzi", "potato sabzi"],
+      "weights": {"katori": 150},
+      "ingredients": {"potato": 55, "onion": 8, "tomato": 8, "oil": 6, "water": 23}
+    },
+    {
+      "name": "Mixed veg curry",
+      "other_names": ["mix veg", "mixed veg", "vegetable curry", "veg curry", "sabzi", "sabji", "mixed vegetable curry"],
+      "weights": {"katori": 150},
+      "ingredients": {"carrot": 15, "peas": 12, "cauliflower": 15, "potato": 15, "onion": 8, "tomato": 10, "oil": 5, "water": 20}
+    },
+    {
+      "name": "Medu vada",
+      "other_names": ["vada", "vadai", "wada", "medhu vada", "urad vada", "uddina vada"],
+      "weights": {"piece": 50, "plate": 100},
+      "ingredients": {"urad_dal": 36, "onion": 5, "oil": 15, "water": 44}
+    },
+    {
+      "name": "Batata vada",
+      "other_names": ["aloo bonda", "potato bonda", "vada pav filling", "batata wada"],
+      "weights": {"piece": 60},
+      "ingredients": {"potato": 50, "besan": 15, "oil": 13, "water": 22}
+    },
+    {
+      "name": "Pakora",
+      "other_names": ["pakoda", "pakoras", "bhajji", "bhajiya", "bhaji", "onion pakora", "onion pakoda", "fritters"],
+      "weights": {"plate": 100, "piece": 20},
+      "ingredients": {"besan": 33, "onion": 25, "potato": 5, "oil": 17, "water": 20}
+    },
+    {
+      "name": "Samosa",
+      "other_names": ["samosas", "singara", "aloo samosa"],
+      "weights": {"piece": 80, "plate": 160},
+      "ingredients": {"white_flour": 26, "potato": 38, "peas": 5, "oil": 16, "water": 15}
+    },
+    {
+      "name": "Dhokla",
+      "other_names": ["khaman", "khaman dhokla"],
+      "weights": {"plate": 120, "piece": 40},
+      "ingredients": {"besan": 28, "curd": 10, "sugar": 2, "oil": 4, "water": 56}
+    },
+    {
+      "name": "Coconut chutney",
+      "other_names": ["nariyal chutney", "white chutney", "thengai chutney"],
+      "weights": {"serving": 30},
+      "ingredients": {"coconut": 38, "curd": 10, "besan": 4, "oil": 3, "water": 45}
+    },
+    {
+      "name": "Green chutney",
+      "other_names": ["coriander chutney", "mint chutney", "pudina chutney", "dhania chutney", "hari chutney"],
+      "weights": {"serving": 30},
+      "ingredients": {"coriander": 35, "mint": 10, "curd": 25, "peanuts": 7, "onion": 5, "water": 18}
+    },
+    {
+      "name": "Tomato chutney",
+      "other_names": ["red chutney", "tomato onion chutney", "onion chutney"],
+      "weights": {"serving": 30},
+      "ingredients": {"tomato": 60, "onion": 20, "urad_dal": 2, "oil": 8, "water": 10}
+    },
+    {
+      "name": "Peanut chutney",
+      "other_names": ["groundnut chutney", "shengdana chutney"],
+      "weights": {"serving": 30},
+      "ingredients": {"peanuts": 30, "tamarind": 2, "oil": 4, "water": 64}
+    },
+    {
+      "name": "Curd",
+      "other_names": ["dahi", "yogurt", "yoghurt", "thayir", "mosaru", "perugu"],
+      "weights": {"katori": 150},
+      "ingredients": {"curd": 100}
+    },
+    {
+      "name": "Raita",
+      "other_names": ["onion raita", "boondi raita", "cucumber raita"],
+      "weights": {"katori": 150},
+      "ingredients": {"curd": 75, "onion": 8, "tomato": 8, "water": 9}
+    },
+    {
+      "name": "Sweet lassi",
+      "other_names": ["lassi", "lassy", "punjabi lassi"],
+      "weights": {"glass": 250},
+      "ingredients": {"curd": 60, "sugar": 8, "water": 32}
+    },
+    {
+      "name": "Buttermilk",
+      "other_names": ["chaas", "chaach", "mor", "majjige", "butter milk"],
+      "weights": {"glass": 250},
+      "ingredients": {"curd": 25, "water": 75}
+    },
+    {
+      "name": "Milk",
+      "other_names": ["doodh", "whole milk", "glass of milk"],
+      "weights": {"glass": 250},
+      "ingredients": {"milk": 100}
+    },
+    {
+      "name": "Chai",
+      "other_names": ["tea", "masala chai", "milk tea", "chaya", "masala tea"],
+      "weights": {"cup": 150},
+      "ingredients": {"milk": 45, "sugar": 5, "tea": 50}
+    },
+    {
+      "name": "Filter coffee",
+      "other_names": ["coffee", "kaapi", "kapi", "milk coffee", "south indian coffee"],
+      "weights": {"cup": 150},
+      "ingredients": {"milk": 65, "sugar": 5, "coffee": 30}
+    },
+    {
+      "name": "Gulab jamun",
+      "other_names": ["gulab jaman", "gulaab jamun", "jamun sweet"],
+      "weights": {"piece": 50},
+      "ingredients": {"milk_powder": 25, "white_flour": 8, "sugar": 30, "oil": 6, "water": 31}
+    },
+    {
+      "name": "Jalebi",
+      "other_names": ["jilebi", "jalebis"],
+      "weights": {"piece": 30},
+      "ingredients": {"white_flour": 28, "sugar": 45, "curd": 3, "oil": 12, "water": 12}
+    },
+    {
+      "name": "Rasgulla",
+      "other_names": ["rosogolla", "rasagulla", "roshogolla"],
+      "weights": {"piece": 45},
+      "ingredients": {"paneer": 25, "sugar": 30, "water": 45}
+    },
+    {
+      "name": "Kheer",
+      "other_names": ["payasam", "rice kheer", "payesh", "rice pudding"],
+      "weights": {"katori": 150},
+      "ingredients": {"milk": 78, "milk_powder": 3, "rice": 6, "sugar": 10, "cashews": 2, "water": 1}
+    },
+    {
+      "name": "Gajar halwa",
+      "other_names": ["gajar ka halwa", "carrot halwa", "gajrela"],
+      "weights": {"serving": 100, "katori": 150},
+      "ingredients": {"carrot": 55, "milk": 15, "milk_powder": 6, "sugar": 14, "ghee": 6, "cashews": 2, "water": 2}
+    },
+    {
+      "name": "Suji halwa",
+      "other_names": ["sooji halwa", "sheera", "kesari", "kesari bath", "rava kesari", "halwa"],
+      "weights": {"serving": 100, "katori": 150},
+      "ingredients": {"semolina": 20, "sugar": 20, "ghee": 12, "cashews": 2, "water": 46}
+    },
+    {
+      "name": "Besan ladoo",
+      "other_names": ["ladoo", "laddu", "laddoo", "besan laddu", "ladu"],
+      "weights": {"piece": 35},
+      "ingredients": {"besan": 40, "sugar": 33, "ghee": 25, "cashews": 2}
+    },
+    {
+      "name": "Kaju katli",
+      "other_names": ["kaju barfi", "cashew barfi", "kaju kathli"],
+      "weights": {"piece": 15},
+      "ingredients": {"cashews": 58, "sugar": 37, "ghee": 1, "water": 4}
+    },
+    {
+      "name": "Barfi",
+      "other_names": ["burfi", "milk barfi", "doodh barfi", "peda", "pedha"],
+      "weights": {"piece": 30},
+      "ingredients": {"milk_powder": 50, "milk": 15, "sugar": 30, "ghee": 5}
+    },
+    {
+      "name": "Mysore pak",
+      "other_names": ["mysore paak", "mysorepak"],
+      "weights": {"piece": 35},
+      "ingredients": {"besan": 22, "sugar": 38, "ghee": 35, "water": 5}
+    }
+  ]
+}

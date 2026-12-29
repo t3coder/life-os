@@ -1,9 +1,9 @@
 import os
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from sqlalchemy import func, text
@@ -11,8 +11,10 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from database import engine
-from food_lookup import LookupFailed, look_up_food
+from assistant import AssistantFailed, answer_message, is_groq_connected
+from backup import BackupFailed, check_file, export_data, import_data, reset_data
+from database import add_new_columns, engine
+from food_lookup import LookupFailed, get_my_foods, look_up_food, save_my_food
 from models import (
     Assignment,
     Base,
@@ -20,9 +22,11 @@ from models import (
     FootballSession,
     FunItem,
     Meal,
+    MyFood,
     NewsArticle,
     Settings,
     SleepLog,
+    Sport,
     StudySession,
     Subject,
     Targets,
@@ -30,18 +34,25 @@ from models import (
     Workout,
     WorkoutSet,
 )
+from speaker import MOST_LETTERS, Speaker, say_aloud
+from sports import (
+    SportProblem,
+    add_calories,
+    add_first_sport,
+    add_sport,
+    fit_to_sport,
+    remove_sport,
+)
+from voice import FILE_NAMES, MOST_BYTES, write_down
 
 # Create any tables from models.py that don't exist in the database yet
 Base.metadata.create_all(bind=engine)
+add_new_columns(engine)
+add_first_sport(engine)
 
 # Where the job market news comes from, and what to search for
 GNEWS_URL = "https://gnews.io/api/v4/search"
 NEWS_QUERY = "(hiring OR layoffs OR placements) AND software AND India"
-
-# How hard football is on the body (its "MET"), used to estimate calories.
-# The numbers are from the 2024 Adult Compendium of Physical Activities
-MATCH_MET = 9.5
-TRAINING_MET = 7
 
 app = FastAPI()
 
@@ -92,6 +103,14 @@ class StudySessionStart(BaseModel):
     subject: str
     topic: str | None = None
     planned_minutes: int | None = None
+
+
+# Study time that you did without the timer
+class StudyCreate(BaseModel):
+    date: date
+    subject: str = Field(min_length=1, pattern=r"\S")
+    topic: str | None = None
+    minutes: int = Field(ge=1, le=960)
 
 
 # What the API sends back for a study session
@@ -152,17 +171,33 @@ class WorkoutOut(BaseModel):
     notes: str | None
 
 
-# Football: what the user sends to add, what they send to update, and what comes back
-class FootballCreate(BaseModel):
+# Your sports: add, and what comes back
+class SportCreate(BaseModel):
+    name: str = Field(max_length=24)
+    effort: Literal["light", "medium", "hard"] = "medium"
+    has_goals: bool = False
+
+
+class SportOut(BaseModel):
+    id: int
+    name: str
+    effort: str
+    has_goals: bool
+
+
+# Sessions of any sport: add, update, and what comes back. Without a sport it is football, like before
+class SessionCreate(BaseModel):
+    sport: str = "Football"
     date: DateType
-    type: str
+    type: str = "other"  # training or match, only for football
     minutes: int
     goals: int = 0
     assists: int = 0
     notes: str | None = None
 
 
-class FootballUpdate(BaseModel):
+class SessionUpdate(BaseModel):
+    sport: str = None
     date: DateType = None
     type: str = None
     minutes: int = None
@@ -171,8 +206,9 @@ class FootballUpdate(BaseModel):
     notes: str | None = None
 
 
-class FootballOut(BaseModel):
+class SessionOut(BaseModel):
     id: int
+    sport: str
     date: DateType
     type: str
     minutes: int
@@ -215,16 +251,41 @@ class FoodLookup(BaseModel):
 
 class FoundFood(BaseModel):
     name: str
-    grams: int
-    calories: int
-    protein_g: float
-    usda_name: str  # the food in the USDA database that the numbers come from
+    grams: int | None  # empty if your own food has no weight
+    calories: int | None
+    protein_g: float | None
+    source: Literal["mine", "dishes", "usda"] | None  # where the numbers come from
+    usda_name: str | None
+    calories_per_gram: float | None  # so the page can change the grams
+    protein_per_gram: float | None
+
+
+# If it isn't sure, a food has choices and no numbers
+class FoundOrChoices(FoundFood):
+    choices: list[FoundFood]
 
 
 class FoodLookupOut(BaseModel):
+    calories: int | None  # empty while there is something to choose
+    protein_g: float | None
+    items: list[FoundOrChoices]
+    save_as: str | None  # the name for "Save for next time", if the text is one food
+
+
+# Your own numbers for a food
+class MyFoodCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=300, pattern=r"\S")
+    grams: float | None = Field(default=None, gt=0, le=5000)
+    calories: float = Field(ge=0, le=10000)
+    protein_g: float | None = Field(default=None, ge=0, le=1000)
+
+
+class MyFoodOut(BaseModel):
+    id: int
+    name: str
+    grams: float | None
     calories: int
-    protein_g: float
-    items: list[FoundFood]
+    protein_g: float | None
 
 
 # Sleep: add, update, and what comes back.
@@ -271,10 +332,12 @@ class SubjectOut(BaseModel):
 # Settings: update, and what comes back
 class SettingsUpdate(BaseModel):
     weight_kg: float | None = Field(default=None, ge=30, le=200)
+    height_cm: float | None = Field(default=None, ge=80, le=250)
 
 
 class SettingsOut(BaseModel):
     weight_kg: float | None
+    height_cm: float | None
 
 
 # Daily targets: update, and what comes back. Every target can be left empty
@@ -380,6 +443,35 @@ class WorkoutSetOut(BaseModel):
     created_at: datetime
 
 
+# The AI chat: your message with the last few before it, and what comes back
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    text: str = Field(max_length=1000)
+
+
+class AssistantMessage(BaseModel):
+    message: str = Field(min_length=1, max_length=1000)
+    history: list[ChatMessage] = Field(default=[], max_length=6)
+    voice: bool = False  # true if you said it with the mic, so some words can be wrong
+
+
+class AddedItem(BaseModel):
+    type: str  # one of the names in ASSISTANT_ACTIONS, for example "meal"
+    id: int
+    label: str
+
+
+class AssistantOut(BaseModel):
+    reply: str
+    added: list[AddedItem]
+    changed: list[str] = []  # other things that are different now, like "timer" when it stopped
+
+
+# What comes back for a recording
+class TranscribeOut(BaseModel):
+    text: str  # empty if it wasn't clear what you said
+
+
 # ---------- Database session ----------
 
 # Opens a session for one request, then closes it when the request is finished
@@ -463,6 +555,50 @@ def start_study_session(data: StudySessionStart, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(study_session)
     return study_session
+
+
+# Saves study time that is already over. It looks the same as a session of the timer
+@app.post("/study-sessions", response_model=StudySessionOut, status_code=201)
+def log_study(data: StudyCreate, db: Session = Depends(get_db)):
+    now = datetime.now().astimezone()
+    length = timedelta(minutes=data.minutes)
+    if data.date > now.date():
+        raise HTTPException(status_code=422, detail="That day is still to come")
+    if data.date == now.date():
+        # It ended just now. But it must start today, because that is the day it counts for
+        midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        started_at = max(now - length, midnight)
+    else:
+        started_at = datetime.combine(data.date, time(8)).astimezone()
+
+    study_session = StudySession(
+        subject=data.subject.strip(),
+        topic=data.topic,
+        actual_minutes=data.minutes,
+        started_at=started_at.astimezone(timezone.utc),
+        ended_at=(started_at + length).astimezone(timezone.utc),
+    )
+    db.add(study_session)
+    db.commit()
+    db.refresh(study_session)
+    return study_session
+
+
+# Ends the session that is running, for when you don't know its id. The AI chat uses it
+def stop_study_session(db: Session):
+    running = db.query(StudySession).filter(StudySession.ended_at.is_(None)).first()
+    if running is None:
+        raise HTTPException(status_code=404, detail="The focus timer isn't running")
+    return end_study_session(running.id, db)
+
+
+@app.delete("/study-sessions/{id}", status_code=204)
+def delete_study_session(id: int, db: Session = Depends(get_db)):
+    study_session = db.get(StudySession, id)
+    if study_session is None:
+        raise HTTPException(status_code=404, detail="Study session not found")
+    db.delete(study_session)
+    db.commit()
 
 
 @app.patch("/study-sessions/{id}/end", response_model=StudySessionOut)
@@ -580,56 +716,78 @@ def delete_workout(id: int, db: Session = Depends(get_db)):
     db.commit()
 
 
-# ---------- Football ----------
+# ---------- Sports ----------
 
-# Works out the calories for one session: MET x weight x hours, rounded to the nearest 5
-def add_calories(football_session, db):
-    settings = db.get(Settings, 1)
-    if settings is None or settings.weight_kg is None:
-        football_session.calories_burned = None
-    else:
-        met = MATCH_MET if football_session.type == "match" else TRAINING_MET
-        calories = met * settings.weight_kg * football_session.minutes / 60
-        football_session.calories_burned = round(calories / 5) * 5
-    return football_session
+@app.get("/sports", response_model=list[SportOut])
+def list_sports(db: Session = Depends(get_db)):
+    return db.query(Sport).order_by(Sport.id).all()  # Football first, then the way you added them
 
 
-@app.get("/football", response_model=list[FootballOut])
-def list_football_sessions(db: Session = Depends(get_db)):
-    sessions = db.query(FootballSession).order_by(FootballSession.date.desc(), FootballSession.id.desc()).all()
-    return [add_calories(football_session, db) for football_session in sessions]
+@app.post("/sports", response_model=SportOut, status_code=201)
+def create_sport(data: SportCreate, db: Session = Depends(get_db)):
+    try:
+        return add_sport(data.name, data.effort, data.has_goals, db)
+    except SportProblem as problem:
+        raise HTTPException(status_code=409, detail=str(problem))
 
 
-@app.post("/football", response_model=FootballOut, status_code=201)
-def create_football_session(data: FootballCreate, db: Session = Depends(get_db)):
-    football_session = FootballSession(**data.model_dump())
-    db.add(football_session)
+@app.delete("/sports/{id}", status_code=204)
+def delete_sport(id: int, db: Session = Depends(get_db)):
+    sport = db.get(Sport, id)
+    if sport is None:
+        raise HTTPException(status_code=404, detail="Sport not found")
+    try:
+        remove_sport(sport, db)
+    except SportProblem as problem:
+        raise HTTPException(status_code=409, detail=str(problem))
+
+
+# The sessions of every sport. The address is still /football, so old links keep working
+
+# Fits the session to its sport, saves it, and works out the calories
+def save_session(session, db):
+    try:
+        fit_to_sport(session, db)
+    except SportProblem as problem:
+        raise HTTPException(status_code=422, detail=str(problem))
+    db.add(session)
     db.commit()
-    db.refresh(football_session)
-    return add_calories(football_session, db)
+    db.refresh(session)
+    return add_calories([session], db)[0]
 
 
-@app.patch("/football/{id}", response_model=FootballOut)
-def update_football_session(id: int, data: FootballUpdate, db: Session = Depends(get_db)):
-    football_session = db.get(FootballSession, id)
-    if football_session is None:
-        raise HTTPException(status_code=404, detail="Football session not found")
+# /football gives every session, and /football?sport=Badminton only those of one sport
+@app.get("/football", response_model=list[SessionOut])
+def list_sessions(sport: str | None = None, db: Session = Depends(get_db)):
+    sessions = db.query(FootballSession).order_by(FootballSession.date.desc(), FootballSession.id.desc())
+    if sport is not None:
+        sessions = sessions.filter(func.lower(FootballSession.sport) == sport.lower())
+    return add_calories(sessions.all(), db)
+
+
+@app.post("/football", response_model=SessionOut, status_code=201)
+def create_session(data: SessionCreate, db: Session = Depends(get_db)):
+    return save_session(FootballSession(**data.model_dump()), db)
+
+
+@app.patch("/football/{id}", response_model=SessionOut)
+def update_session(id: int, data: SessionUpdate, db: Session = Depends(get_db)):
+    session = db.get(FootballSession, id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Session not found")
 
     for field, value in data.model_dump(exclude_unset=True).items():
-        setattr(football_session, field, value)
-
-    db.commit()
-    db.refresh(football_session)
-    return add_calories(football_session, db)
+        setattr(session, field, value)
+    return save_session(session, db)
 
 
 @app.delete("/football/{id}", status_code=204)
-def delete_football_session(id: int, db: Session = Depends(get_db)):
-    football_session = db.get(FootballSession, id)
-    if football_session is None:
-        raise HTTPException(status_code=404, detail="Football session not found")
+def delete_session(id: int, db: Session = Depends(get_db)):
+    session = db.get(FootballSession, id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Session not found")
 
-    db.delete(football_session)
+    db.delete(session)
     db.commit()
 
 
@@ -637,11 +795,32 @@ def delete_football_session(id: int, db: Session = Depends(get_db)):
 
 # Finds the calories and protein for a text like "100g rice". It doesn't save anything
 @app.post("/food-lookup", response_model=FoodLookupOut)
-def find_food(data: FoodLookup):
+def find_food(data: FoodLookup, db: Session = Depends(get_db)):
     try:
-        return look_up_food(data.text)
+        return look_up_food(data.text, db)
     except LookupFailed as problem:
         raise HTTPException(status_code=502, detail=str(problem))
+
+
+@app.get("/my-foods", response_model=list[MyFoodOut])
+def list_my_foods(db: Session = Depends(get_db)):
+    return get_my_foods(db)
+
+
+# Saving the same name again replaces the old numbers
+@app.post("/my-foods", response_model=MyFoodOut, status_code=201)
+def create_my_food(data: MyFoodCreate, db: Session = Depends(get_db)):
+    return save_my_food(data.name, data.grams, data.calories, data.protein_g, db)
+
+
+@app.delete("/my-foods/{id}", status_code=204)
+def delete_my_food(id: int, db: Session = Depends(get_db)):
+    my_food = db.get(MyFood, id)
+    if my_food is None:
+        raise HTTPException(status_code=404, detail="Food not found")
+
+    db.delete(my_food)
+    db.commit()
 
 
 @app.get("/meals", response_model=list[MealOut])
@@ -1000,3 +1179,111 @@ def delete_workout_set(id: int, db: Session = Depends(get_db)):
 
     db.delete(workout_set)
     db.commit()
+
+
+# ---------- AI chat ----------
+
+# Everything the assistant may do: the schema that checks it, and the function that saves it.
+# These are the same ones the forms use. There is nothing here to change or delete things
+ASSISTANT_ACTIONS = {
+    "meal": (MealCreate, create_meal),
+    "sleep": (SleepCreate, create_sleep_log),
+    "gym_set": (WorkoutSetCreate, create_workout_set),
+    "sport": (SessionCreate, create_session),
+    "assignment": (AssignmentCreate, create_assignment),
+    "todo": (TodoCreate, create_todo),
+    "task": (TaskCreate, create_task),
+    "fun": (FunItemCreate, create_fun_item),
+    "subject": (SubjectCreate, create_subject),
+    "study": (StudyCreate, log_study),
+    "timer": (StudySessionStart, start_study_session),
+    "stop_timer": (None, stop_study_session),  # this one has nothing to check
+}
+
+
+@app.post("/assistant", response_model=AssistantOut, response_model_exclude_unset=True)
+def ask_assistant(data: AssistantMessage, db: Session = Depends(get_db)):
+    history = [message.model_dump() for message in data.history]
+    try:
+        return answer_message(data.message, history, db, ASSISTANT_ACTIONS, data.voice)
+    except AssistantFailed as problem:
+        raise HTTPException(status_code=502, detail=str(problem))
+
+
+# Reads the recording that the page sends. It is read piece by piece, so a file that is too big
+# is refused before all of it is here, and nothing is written to the disk
+async def read_sound(request: Request):
+    sound = b""
+    async for piece in request.stream():
+        sound += piece
+        if len(sound) > MOST_BYTES:
+            raise HTTPException(status_code=413, detail="That recording is too long. Keep it under 5 MB")
+    if not sound:
+        raise HTTPException(status_code=422, detail="There is no sound in that recording")
+    return sound
+
+
+@app.post("/transcribe", response_model=TranscribeOut)
+def transcribe(request: Request, sound: bytes = Depends(read_sound), db: Session = Depends(get_db)):
+    # "audio/webm;codecs=opus" is just "audio/webm" for us
+    kind = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if kind not in FILE_NAMES:
+        raise HTTPException(status_code=415, detail="That is not a sound file I can read")
+    try:
+        return {"text": write_down(sound, kind, db)}
+    except AssistantFailed as problem:
+        raise HTTPException(status_code=502, detail=str(problem))
+
+
+class SpeakIn(BaseModel):
+    text: str = Field(min_length=1, max_length=MOST_LETTERS, pattern=r"\S")  # \S: not only spaces
+    voice: Speaker
+
+
+# Reads a text aloud. The answer is a sound, and not JSON like everywhere else
+@app.post("/speak", response_class=Response)
+def speak(data: SpeakIn):
+    try:
+        return Response(say_aloud(data.text, data.voice), media_type="audio/wav")
+    except AssistantFailed as problem:
+        raise HTTPException(status_code=502, detail=str(problem))
+
+
+# Only yes or no. The key itself never leaves the backend
+@app.get("/groq")
+def read_groq():
+    return {"connected": is_groq_connected()}
+
+
+# ---------- My data: export, import and reset (see backup.py) ----------
+
+@app.get("/data")
+def read_data(db: Session = Depends(get_db)):
+    return export_data(db)
+
+
+# Checks a file and changes nothing
+@app.post("/data/check")
+def check_data(file: dict = Body(embed=True), db: Session = Depends(get_db)):
+    try:
+        return check_file(file, db)
+    except BackupFailed as problem:
+        raise HTTPException(status_code=400, detail=str(problem))
+
+
+# replace must be true if there is data already, because all of that goes away
+@app.post("/data/import")
+def replace_data(file: dict = Body(), replace: bool = Body(default=False), db: Session = Depends(get_db)):
+    try:
+        return {"rows": import_data(file, replace, db)}
+    except BackupFailed as problem:
+        raise HTTPException(status_code=400, detail=str(problem))
+
+
+# word must be RESET. part is "everything", or one of PARTS in backup.py
+@app.post("/data/reset")
+def delete_data(word: str = Body(), part: str = Body(), db: Session = Depends(get_db)):
+    try:
+        return {"deleted": reset_data(word, part, db)}
+    except BackupFailed as problem:
+        raise HTTPException(status_code=400, detail=str(problem))

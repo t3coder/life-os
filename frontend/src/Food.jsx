@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import { API } from "./api.js";
 import { Meter, WeekCard } from "./Charts.jsx";
 import { formatDate, getDay } from "./dates.js";
-import { lookUpFood } from "./foodLookup.js";
+import { changeGrams, hasChoices, makeMyFood, pickChoice } from "./foodAnswer.js";
+import { forgetAnswers, lookUpFood } from "./foodLookup.js";
 import LongList from "./LongList.jsx";
 import RemoveButton from "./RemoveButton.jsx";
 import { getTotal } from "./summary.js";
+import { showToast } from "./toast.js";
 import { useLog } from "./useLog.js";
 import { useTargets } from "./useTargets.js";
 
@@ -28,8 +30,9 @@ function describe(meal) {
   return parts.join(", ");
 }
 
-function Food({ now }) {
+function Food({ now, onSettings }) {
   const { items, loading, saving, error, addItem, removeItem } = useLog(`${API}/meals`);
+  const myFoods = useLog(`${API}/my-foods`); // the numbers that you corrected and saved
   const { targets } = useTargets();
   const today = getDay(now);
 
@@ -41,6 +44,7 @@ function Food({ now }) {
   const [protein, setProtein] = useState(null);
 
   const [waiting, setWaiting] = useState(false); // true while Log waits for the numbers
+  const [loggedFood, setLoggedFood] = useState(null); // your own numbers that you just logged, to offer saving them
 
   // What was found for the text, like { text: "100g rice", calories: 130, protein_g: 2.5, items: [...] }
   const [found, setFound] = useState(null);
@@ -66,6 +70,14 @@ function Food({ now }) {
   const shownCalories = calories ?? answer?.calories ?? "";
   const shownProtein = protein ?? answer?.protein_g ?? "";
 
+  // Did you type a number of your own? Then you can save it for next time
+  const isCorrected = shownCalories !== "" && [[calories, answer?.calories], [protein, answer?.protein_g]]
+    .some(([typed, number]) => typed !== null && typed !== "" && Number(typed) !== number);
+  const typedFood = isCorrected && text
+    ? makeMyFood(text, answer, Number(shownCalories), shownProtein === "" ? null : Number(shownProtein))
+    : null;
+  const newFood = typedFood ?? (text ? null : loggedFood);
+
   async function handleAdd(event) {
     event.preventDefault(); // stop the browser from reloading the page
     if (!text) return;
@@ -79,6 +91,7 @@ function Food({ now }) {
       setFound({ text, ...numbers });
       if (numbers.error) return; // the message is on the page now, and pressing Log again saves without numbers
     }
+    if (needsLookup && hasChoices(numbers)) return; // first pick which food it is
     const finalCalories = calories ?? numbers?.calories ?? "";
     const finalProtein = protein ?? numbers?.protein_g ?? "";
 
@@ -93,10 +106,27 @@ function Food({ now }) {
 
     // Only empty the form if it was saved
     if (saved) {
+      setLoggedFood(typedFood);
       setDescription("");
       setCalories(null);
       setProtein(null);
     }
+  }
+
+  async function handleSaveFood() {
+    const saved = await myFoods.addItem(newFood);
+    if (!saved) return;
+    forgetAnswers();
+    setLoggedFood(null);
+    setFound(null); // look it up again, and now it finds your own numbers
+    setCalories(null);
+    setProtein(null);
+    showToast(`Saved. From now on ${saved.name} has your numbers`, () => removeFood(saved));
+  }
+
+  async function removeFood(food) {
+    await myFoods.removeItem(food, food.name);
+    forgetAnswers();
   }
 
   // The last meals you ate, each one once. One tap logs the same meal again for today
@@ -106,8 +136,25 @@ function Food({ now }) {
     if (isNew && usual.length < 6) usual.push(meal);
   }
 
-  function eatAgain({ description, calories, protein_g }) {
-    addItem({ date: today, meal_type: guessMeal(now), description, calories, protein_g });
+  async function eatAgain({ description, calories, protein_g }) {
+    const meal = { date: today, meal_type: guessMeal(now), description, calories, protein_g };
+    if (calories === null) {
+      // This old meal never got its calories, so look them up now
+      setWaiting(true);
+      const numbers = await lookUpFood(description);
+      setWaiting(false);
+      if (numbers.error || hasChoices(numbers)) {
+        // You have to choose or type something, so put it in the form
+        setDescription(description);
+        setCalories(null);
+        setProtein(protein_g);
+        setFound({ text: description.trim(), ...numbers });
+        return;
+      }
+      meal.calories = numbers.calories;
+      meal.protein_g ??= numbers.protein_g;
+    }
+    addItem(meal);
   }
 
   return (
@@ -115,7 +162,11 @@ function Food({ now }) {
       <section className="card half">
         <Total name="Protein" value={getTotal(items, "protein_g", today)} target={targets.protein_g} unit="g" />
         <Total name="Calories" value={getTotal(items, "calories", today)} target={targets.calories} />
-        {!targets.protein_g && <p className="small push-down">Set your targets on the Today page.</p>}
+        {!targets.protein_g && (
+          <p className="small push-down">
+            Set your targets in <button type="button" className="link" onClick={() => onSettings("targets")}>Settings</button>.
+          </p>
+        )}
       </section>
 
       <section className="card half">
@@ -152,14 +203,15 @@ function Food({ now }) {
           <button type="submit" className="button main" disabled={saving || waiting}>Log</button>
         </form>
         {needsLookup && !answer && <p className="dim small" role="status">Looking up the calories...</p>}
-        {answer?.items && (
-          <p className="dim small" role="status">
-            {answer.items.map((item) => `${item.name}, ${item.grams} g: ${item.calories} cal`).join(". ")}.
-            {" "}Numbers from USDA. You can change them.
+        {answer?.items && <FoundFoods answer={answer} onChange={setFound} />}
+        {answer?.error && <p className="error" role="alert">{answer.error}. You can also type the numbers yourself.</p>}
+        {newFood && (
+          <p className="small" role="status">
+            Your own numbers: {newFood.calories} cal{newFood.protein_g !== null && `, ${newFood.protein_g} g protein`}.{" "}
+            <button type="button" className="link" disabled={myFoods.saving} onClick={handleSaveFood}>Save for next time</button>
           </p>
         )}
-        {answer?.error && <p className="error" role="alert">{answer.error}. You can also type the numbers yourself.</p>}
-        {error && <p className="error" role="alert">{error}</p>}
+        {(error || myFoods.error) && <p className="error" role="alert">{error || myFoods.error}</p>}
       </section>
 
       {usual.length > 0 && (
@@ -167,7 +219,7 @@ function Food({ now }) {
           <h3>Log again</h3>
           <div className="chips">
             {usual.map((meal) => (
-              <button key={meal.id} type="button" className="chip" disabled={saving} onClick={() => eatAgain(meal)}>
+              <button key={meal.id} type="button" className="chip" disabled={saving || waiting} onClick={() => eatAgain(meal)}>
                 {meal.description}
               </button>
             ))}
@@ -201,7 +253,72 @@ function Food({ now }) {
           )}
         </LongList>
       </section>
+
+      {myFoods.items.length > 0 && (
+        <section className="card full">
+          <h3>My foods</h3>
+          <p className="dim small">Your own numbers. They are used before any other number.</p>
+          <LongList items={myFoods.items}>
+            {(food) => (
+              <li key={food.id} className="row">
+                <span>
+                  {food.name}
+                  <small>{food.grams === null ? "One serving" : `${food.grams} g`}</small>
+                </span>
+                <b>{describe(food)}</b>
+                <RemoveButton name={food.name} onClick={() => removeFood(food)} />
+              </li>
+            )}
+          </LongList>
+        </section>
+      )}
     </>
+  );
+}
+
+// What was found: "Poha, 150 g". You can change the grams, and pick one if it wasn't sure
+function FoundFoods({ answer, onChange }) {
+  return (
+    <div className="found small" role="status">
+      {answer.items.map((item, i) => (item.choices.length > 0
+        ? (
+          <div key={i} className="quick">
+            <p>Which {item.name} is it?</p>
+            <div className="chips">
+              {item.choices.map((choice) => (
+                <button key={choice.name} type="button" className="chip" onClick={() => onChange(pickChoice(answer, i, choice))}>
+                  {choice.name}{choice.grams !== null && `, ${choice.grams} g`}: {choice.calories} cal
+                </button>
+              ))}
+              <button
+                type="button" className="quiet-button"
+                onClick={() => onChange({ text: answer.text, error: "None of these" })}
+              >
+                None of these
+              </button>
+            </div>
+          </div>
+        )
+        : (
+          <p key={i}>
+            {item.name}
+            {item.grams !== null && (
+              <>
+                ,{" "}
+                <input
+                  type="number" min="1" max="5000" step="any" aria-label={`Grams of ${item.name}`}
+                  value={item.typed ?? item.grams} onChange={(e) => onChange(changeGrams(answer, i, e.target.value))}
+                />
+                {" "}g
+              </>
+            )}
+            : {describe(item)}
+            {item.source === "mine" && <span className="dim">. Your own numbers</span>}
+            {item.source === "usda" && item.usda_name !== item.name && <span className="dim">. USDA: {item.usda_name}</span>}
+          </p>
+        )))}
+      {!hasChoices(answer) && <p className="dim">An estimate, because home recipes differ. You can change the grams and the numbers.</p>}
+    </div>
   );
 }
 

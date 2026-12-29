@@ -4,8 +4,11 @@
 //   1. Each photo is stretched over a fine net, like cloth.
 //   2. The depth picture pushes every point of the net to its real distance. Now the flat photo has a shape.
 //   3. The net is turned from the photo's angle to the angle we want.
-//   4. That is done for the 2 to 4 nearest photos, and the results are mixed into one picture.
+//   4. That is done for the nearest photos, and the results are mixed into one picture.
 // So 32 photos are enough to turn smoothly, with no steps between them.
+//
+// A photo can't see behind an arm. There the net would be pulled into long stripes, so when an object
+// is tipped over, the net is cut at those places. Photos from other sides then fill in what is missing.
 //
 // It runs on the graphics card (WebGL), because it moves about 60,000 points for every photo.
 
@@ -24,10 +27,9 @@ const BEND_POINT = `
   uniform vec2 gap;              // the space between two points of the net
   uniform mat3 turn;             // from the photo's angle to the angle we want
   uniform mat3 toObject;         // from the photo's angle to the object standing straight
-  uniform float tipped;          // 0 when the photo is almost at the right angle already
   varying vec2 photoPoint;
   varying vec3 onObject;
-  varying float trust;
+  varying float jump;
 
   float depthAt(vec2 p) {
     return camera.x - 1.6 * camera.y + texture2D(depthPhoto, p).r * 3.2 * camera.y;
@@ -37,13 +39,11 @@ const BEND_POINT = `
     photoPoint = point;
     float depth = depthAt(point);
 
-    // A big jump in depth means the net is stretched over a hole. Trust those points less
-    float jump = max(
+    // How steep the net is here. A big jump in depth means it is stretched over a hole
+    jump = max(
       max(abs(depthAt(point + vec2(gap.x, 0.0)) - depth), abs(depthAt(point - vec2(gap.x, 0.0)) - depth)),
       max(abs(depthAt(point + vec2(0.0, gap.y)) - depth), abs(depthAt(point - vec2(0.0, gap.y)) - depth))
     ) / (2.0 * camera.x * lens.y * gap.y);
-    float least = mix(0.12, 0.06, smoothstep(6.0, 12.0, jump));
-    trust = mix(1.0, max(least, 1.0 / (1.0 + jump * jump * 0.55)), tipped);
 
     // From a point on the flat photo to a point in 3D
     vec3 toCamera = vec3(0.0, -slope.y, slope.x);
@@ -65,9 +65,10 @@ const BEND_PIXEL = `
   uniform sampler2D shirt;       // the name and number, as white letters
   uniform float hasShirt;
   uniform float tilting;
+  uniform float steepest;        // where the net is steeper than this, it is cut
   varying vec2 photoPoint;
   varying vec3 onObject;
-  varying float trust;
+  varying float jump;
 
   void main() {
     vec4 color = texture2D(photo, photoPoint);
@@ -84,8 +85,8 @@ const BEND_PIXEL = `
 
     // While the object is tilted, the see-through part carries how much to trust this pixel
     if (tilting > 0.5) {
-      if (color.a < 0.45) discard;
-      color = color / color.a * trust;
+      if (color.a < 0.45 || jump > steepest) discard;
+      color = color / color.a * max(0.1, 1.0 / (1.0 + jump * jump * 0.55));
     }
     gl_FragColor = color;
   }`;
@@ -101,48 +102,59 @@ const MIX_POINT = `
     gl_Position = vec4(point * 2.0 - 1.0, 0.0, 1.0);
   }`;
 
+// Standing straight: the photos before and after this angle are so alike that they can simply be mixed
 const MIX_PIXEL = `
   precision highp float;
-  uniform sampler2D layer0, layer1, layer2, layer3;
-  uniform vec4 shares;           // how much each layer counts
+  uniform sampler2D layer0, layer1;
+  uniform vec2 shares;           // how much each layer counts
+  varying vec2 spot;
+  void main() {
+    vec4 a = texture2D(layer0, spot), b = texture2D(layer1, spot);
+    vec4 sum = vec4(0.0);
+    float cover = 0.0;
+    if (a.a >= 0.002 && shares.x >= 0.00001) { sum += a * shares.x; cover = max(cover, a.a * min(1.0, shares.x * 8.0)); }
+    if (b.a >= 0.002 && shares.y >= 0.00001) { sum += b * shares.y; cover = max(cover, b.a * min(1.0, shares.y * 8.0)); }
+    gl_FragColor = sum.a < 0.0000001 ? vec4(0.0) : vec4(sum.rgb / sum.a * cover, cover);
+  }`;
+
+// Tipped over: every layer also knows how far away each pixel is. Only the layers that show the
+// surface in front are mixed, so nothing from behind shines through.
+// The same line is needed once for every layer, so JavaScript writes them
+const LAYERS = 8;
+const forEachLayer = (write) => Array.from({ length: LAYERS }, (_, i) => write(i)).join("\n    ");
+
+const MIX_TILTED_PIXEL = `
+  precision highp float;
+  uniform sampler2D ${Array.from({ length: LAYERS }, (_, i) => `layer${i}, far${i}`).join(", ")};
+  uniform float shares[${LAYERS}];
   uniform vec2 pixel;
-  uniform float tilting;
   varying vec2 spot;
   vec4 sum;
-  float cover, total;
+  float front;
 
-  void add(vec4 color, float share) {
-    if (color.a < 0.002 || share < 0.00001) return;
-    if (tilting < 0.5) {
-      sum += color * share;
-      cover = max(cover, color.a * min(1.0, share * 8.0));
-      return;
-    }
+  void look(vec4 color, float far) {
+    if (color.a > 0.002) front = min(front, far);
+  }
+
+  void add(vec4 color, float far, float share) {
+    if (color.a < 0.002) return;
     float trust = color.a;
-    total += share;
-    sum += vec4(color.rgb / trust, 1.0) * share * trust * trust;
-    cover = max(cover, max(
-      min(1.0, share * 7.0) * smoothstep(0.062, 0.095, trust),
-      min(1.0, share * 40.0) * smoothstep(0.2, 0.5, trust)
-    ));
+    float sameSurface = 1.0 - smoothstep(0.012, 0.024, far - front);
+    sum += vec4(color.rgb / trust, 1.0) * share * trust * trust * sameSurface;
   }
 
   vec4 colorAt(vec2 p) {
     sum = vec4(0.0);
-    cover = 0.0;
-    total = 0.0;
-    add(texture2D(layer0, p), shares.x);
-    add(texture2D(layer1, p), shares.y);
-    add(texture2D(layer2, p), shares.z);
-    add(texture2D(layer3, p), shares.w);
-    // If every near photo is stretched here, it is the inside of the object and not a hole, so fill it
-    if (tilting > 0.5) cover = max(cover, smoothstep(0.55, 0.85, total));
-    return sum.a < 0.0000001 ? vec4(0.0) : vec4(sum.rgb / sum.a * cover, cover);
+    front = 2.0;
+    ${forEachLayer((i) => `vec4 color${i} = texture2D(layer${i}, p); float at${i} = texture2D(far${i}, p).r;`)}
+    ${forEachLayer((i) => `if (shares[${i}] > 0.0) look(color${i}, at${i});`)}
+    ${forEachLayer((i) => `if (shares[${i}] > 0.0) add(color${i}, at${i}, shares[${i}]);`)}
+    return sum.a <= 0.0 ? vec4(0.0) : vec4(sum.rgb / sum.a, 1.0);
   }
 
   void main() {
-    // While tilted, look at 4 spots inside the pixel, so the edges are smooth
-    gl_FragColor = tilting < 0.5 ? colorAt(spot) : 0.25 * (
+    // Look at 4 spots inside the pixel, so the edges are smooth
+    gl_FragColor = 0.25 * (
       colorAt(spot + pixel * vec2(0.375, 0.125)) + colorAt(spot + pixel * vec2(-0.125, 0.375)) +
       colorAt(spot + pixel * vec2(-0.375, -0.125)) + colorAt(spot + pixel * vec2(0.125, -0.375))
     );
@@ -183,13 +195,14 @@ function chooseFromRing(set, position, isReady) {
   }
 
   return [
-    { index: first, tilted: false, angle: angles[first], share: 1 - share, difference: 0 },
-    { index: second, tilted: false, angle: angles[second], share: share, difference: 0 },
+    { layer: 0, index: first, tilted: false, angle: angles[first], share: 1 - share, difference: 0 },
+    { layer: 1, index: second, tilted: false, angle: angles[second], share: share, difference: 0 },
   ];
 }
 
-// Tipped over: the 3 photos taken nearest to this side, and 1 more to fill in what they can't see
-function chooseTilted(set, rotation, toCamera) {
+// Tipped over: the 3 photos taken nearest to this side, and more from all around to fill in
+// what those can't see
+function chooseTilted(set, rotation, toCamera, most) {
   // Which side of the object faces the camera, now and in each photo
   const side = turnDirection(flip(rotation), toCamera);
   const choices = [];
@@ -211,13 +224,21 @@ function chooseTilted(set, rotation, toCamera) {
   const total = near[0].share + near[1].share + near[2].share;
   near.forEach((photo) => (photo.share /= total));
 
-  // The filler is the next photo on the other side of where we are looking from
-  if (near[0].difference > 0.03) {
-    const step = (from, to) => from.map((n, i) => to[i] - n);
-    const filler = choices.slice(3).find(
-      (photo) => dot(step(near[0].photoSide, side), step(side, photo.photoSide)) > 0.02 * photo.difference
-    );
-    if (filler) near.push({ ...filler, share: 0.05 });
+  // The fillers: look around the point we are looking from, like at a clock face, and take the 2
+  // nearest photos from each direction. Those 2 share one layer. They count for so little that they
+  // only show where the 3 near photos have nothing
+  near.forEach((photo, i) => (photo.layer = i));
+  const right = turnDirection(flip(rotation), [1, 0, 0]);
+  const up = turnDirection(flip(rotation), [0, toCamera[2], -toCamera[1]]);
+  const directions = most - near.length;
+  const taken = Array(directions).fill(0);
+  for (const photo of choices.slice(3)) {
+    if (photo.difference > 80 * RAD) break;
+    const clock = Math.atan2(dot(photo.photoSide, up), dot(photo.photoSide, right)) / (2 * Math.PI) + 0.5;
+    const direction = Math.floor(clock * directions) % directions;
+    if (taken[direction] === 2) continue;
+    near.push({ ...photo, share: 0.00001, layer: 3 + direction, isSecond: taken[direction] === 1 });
+    taken[direction] += 1;
   }
   return near;
 }
@@ -230,6 +251,8 @@ function createPainter() {
     alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: false,
   });
   if (!gl || gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) < 2) return null;
+  // Tipping over needs 2 pictures for each layer, and pictures that hold a distance
+  if (gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) < LAYERS * 2 || !gl.getExtension("WEBGL_depth_texture")) return null;
 
   function createProgram(pointCode, pixelCode) {
     const program = gl.createProgram();
@@ -255,6 +278,7 @@ function createPainter() {
 
   const bend = createProgram(BEND_POINT, BEND_PIXEL);
   const mix = createProgram(MIX_POINT, MIX_PIXEL);
+  const mixTilted = createProgram(MIX_POINT, MIX_TILTED_PIXEL);
 
   // Two triangles that cover the whole picture, for the mixing step
   const square = gl.createBuffer();
@@ -338,30 +362,36 @@ function createPainter() {
     return textures;
   }
 
-  // Four layers to draw on. Each one holds one photo turned to the right angle
-  const layers = [0, 1, 2, 3].map(() => ({
-    frame: gl.createFramebuffer(), texture: gl.createTexture(), depth: gl.createRenderbuffer(),
-  }));
+  // The layers to draw on. Each one holds one photo turned to the right angle, and how far away it is
+  const layers = Array.from({ length: LAYERS }, () => ({ width: 0, height: 0 }));
   let layerWidth = 0;
   let layerHeight = 0;
 
-  function growLayers(width, height) {
-    if (width <= layerWidth && height <= layerHeight) return;
+  function growLayers(width, height, count) {
     layerWidth = Math.max(width, layerWidth);
     layerHeight = Math.max(height, layerHeight);
-    canvas.width = layerWidth;
-    canvas.height = layerHeight;
+    if (canvas.width !== layerWidth || canvas.height !== layerHeight) {
+      canvas.width = layerWidth;
+      canvas.height = layerHeight;
+    }
     gl.activeTexture(gl.TEXTURE3);
-    for (const layer of layers) {
-      gl.bindTexture(gl.TEXTURE_2D, layer.texture);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, layerWidth, layerHeight, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      setSampling(gl.LINEAR);
-      gl.bindRenderbuffer(gl.RENDERBUFFER, layer.depth);
-      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, layerWidth, layerHeight);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    for (const layer of layers.slice(0, count)) {
+      if (layer.width === layerWidth && layer.height === layerHeight) continue;
+      layer.width = layerWidth;
+      layer.height = layerHeight;
+      layer.frame ??= gl.createFramebuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, layer.frame);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, layer.texture, 0);
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, layer.depth);
+      for (const [name, place, format, type, filter] of [
+        ["texture", gl.COLOR_ATTACHMENT0, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR],
+        ["far", gl.DEPTH_ATTACHMENT, gl.DEPTH_COMPONENT, gl.UNSIGNED_SHORT, gl.NEAREST],
+      ]) {
+        layer[name] ??= gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, layer[name]);
+        gl.texImage2D(gl.TEXTURE_2D, 0, format, layerWidth, layerHeight, 0, format, type, null);
+        setSampling(filter);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, place, gl.TEXTURE_2D, layer[name], 0);
+      }
     }
   }
 
@@ -391,7 +421,7 @@ function createPainter() {
     const toCamera = [0, -Math.cos(height * RAD), Math.sin(height * RAD)];
 
     const isReady = isFlying ? (i) => onCard.has(keyOf(set, i, false)) : null;
-    const chosen = tilt ? chooseTilted(set, rotation, toCamera) : chooseFromRing(set, position, isReady);
+    const chosen = tilt ? chooseTilted(set, rotation, toCamera, isSmallDevice ? 6 : LAYERS) : chooseFromRing(set, position, isReady);
     if (!chosen) return false;
     const textures = chosen.map((photo) => getTextures(set, photo.index, photo.tilted));
 
@@ -402,7 +432,7 @@ function createPainter() {
     const columns = shape === 1 ? 240 : 158;
     const rows = shape === 1 ? 240 : 256;
     const net = getNet(columns, rows);
-    growLayers(bigWidth, bigHeight);
+    growLayers(bigWidth, bigHeight, 1 + Math.max(...chosen.map((photo) => photo.layer)));
     updateShirt();
 
     gl.enable(gl.DEPTH_TEST);
@@ -424,17 +454,18 @@ function createPainter() {
     bindTexture(2, shirtTexture);
 
     chosen.forEach((photo, i) => {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, layers[i].frame);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, layers[photo.layer].frame);
       gl.viewport(0, 0, bigWidth, bigHeight);
       gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      if (!photo.isSecond) gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       bindTexture(0, textures[i][0]);
       bindTexture(1, textures[i][1]);
       // The graphics card reads the numbers column by column, so every rotation is flipped first
       gl.uniformMatrix3fv(bend.settings.turn, false, flip(combine(rotation, flip(photo.angle))));
       gl.uniformMatrix3fv(bend.settings.toObject, false, photo.angle);
+      // A photo that is almost at the right angle doesn't stretch, so hardly anything has to be cut
       const degreesOff = photo.difference / RAD;
-      gl.uniform1f(bend.settings.tipped, Math.min(1, Math.max(0, (degreesOff - 2.5) / 4)));
+      gl.uniform1f(bend.settings.steepest, 7 + 38 * Math.max(0, 1 - degreesOff / 4));
       gl.drawElements(gl.TRIANGLE_STRIP, net.length, gl.UNSIGNED_SHORT, 0);
     });
 
@@ -442,18 +473,30 @@ function createPainter() {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.disable(gl.DEPTH_TEST);
     gl.viewport(0, 0, width, tall);
-    gl.useProgram(mix.program);
+    const { program, settings } = tilt ? mixTilted : mix;
+    gl.useProgram(program);
     gl.bindBuffer(gl.ARRAY_BUFFER, square);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    layers.forEach((layer, i) => {
-      bindTexture(i, layer.texture);
-      gl.uniform1i(mix.settings[`layer${i}`], i);
-    });
-    const shares = [0, 1, 2, 3].map((i) => chosen[i]?.share ?? 0);
-    gl.uniform4f(mix.settings.shares, ...shares);
-    gl.uniform1f(mix.settings.tilting, tilt ? 1 : 0);
-    gl.uniform2f(mix.settings.pixel, 1.5 / layerWidth, 1.5 / layerHeight);
-    gl.uniform2f(mix.settings.used, bigWidth / layerWidth, bigHeight / layerHeight);
+    gl.uniform2f(settings.used, bigWidth / layerWidth, bigHeight / layerHeight);
+    if (tilt) {
+      // A layer that isn't used gets share 0, and shows the first picture so its slot isn't empty
+      const shares = layers.map((_, i) => chosen.find((photo) => photo.layer === i)?.share ?? 0);
+      layers.forEach((layer, i) => {
+        const { texture, far } = shares[i] ? layer : layers[0];
+        bindTexture(i * 2, texture);
+        bindTexture(i * 2 + 1, far);
+        gl.uniform1i(settings[`layer${i}`], i * 2);
+        gl.uniform1i(settings[`far${i}`], i * 2 + 1);
+      });
+      gl.uniform1fv(settings["shares[0]"], shares);
+      gl.uniform2f(settings.pixel, 1.5 / layerWidth, 1.5 / layerHeight);
+    } else {
+      bindTexture(0, layers[0].texture);
+      bindTexture(1, layers[1].texture);
+      gl.uniform1i(settings.layer0, 0);
+      gl.uniform1i(settings.layer1, 1);
+      gl.uniform2f(settings.shares, chosen[0].share, chosen[1].share);
+    }
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
     // Copy it onto the canvas you see on the page

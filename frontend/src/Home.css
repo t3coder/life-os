@@ -4,7 +4,7 @@
   overflow: hidden auto;
   outline: none;
   scroll-timeline: --home y; /* the bar at the top uses this */
-  scrollbar-color: #ffffff33 transparent;
+  scrollbar-color: var(--scrollbar) transparent;
   scrollbar-width: thin;
 }
 
@@ -23,6 +23,11 @@
 
 .home-bar button {
   pointer-events: auto;
+}
+
+.bar-buttons {
+  display: flex;
+  gap: 8px;
 }
 
 /* Its background only comes in when the boxes start to slide under it */
@@ -63,7 +68,7 @@
 .home-light {
   position: absolute;
   inset: 0;
-  background: radial-gradient(38vmax 52vmax at 50% 50%, #1e1e21, transparent 72%);
+  background: radial-gradient(38vmax 52vmax at 50% 50%, var(--glow), transparent 72%);
   mask-image: linear-gradient(#000 70%, transparent);
 }
 
@@ -108,26 +113,6 @@
 
 .home-intro button {
   font-size: 15px;
-}
-
-.shirt-form {
-  display: flex;
-  gap: 8px;
-}
-
-.shirt-form label {
-  display: grid;
-  gap: 6px;
-  font-size: 13px;
-}
-
-.shirt-form input {
-  width: 170px;
-  text-transform: uppercase;
-}
-
-.shirt-form label + label input {
-  width: 84px;
 }
 
 /* ---------- The labels around him ---------- */
@@ -182,7 +167,7 @@
   top: 14px;
   width: max(18px, calc(var(--line) - var(--half) + var(--gap)));
   height: 1px;
-  background: #ffffff40;
+  background: var(--hover);
 }
 
 .label.left::after {
@@ -293,7 +278,7 @@
 
 .box:hover,
 .wide-box:hover {
-  border-color: #ffffff52;
+  border-color: var(--hover);
 }
 
 /* ---------- Tall or narrow windows ---------- */
@@ -355,7 +340,7 @@
   }
 
   .home-light {
-    background: radial-gradient(70vw 40dvh at 50% 46%, #1e1e21, transparent 76%);
+    background: radial-gradient(70vw 40dvh at 50% 46%, var(--glow), transparent 76%);
     mask-image: none;
   }
 
@@ -380,10 +365,6 @@
 
   .home-intro p {
     max-width: 18em;
-  }
-
-  .shirt-form input {
-    width: 46vw;
   }
 
   .label {

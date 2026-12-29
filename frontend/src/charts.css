@@ -32,7 +32,7 @@
   align-self: center;
   width: min(100%, 48px);
   border-radius: 4px 4px 0 0;
-  background: #ffffff24;
+  background: var(--faint);
 }
 
 .bar.is-last {
@@ -47,7 +47,7 @@
   position: absolute;
   right: 0;
   left: 0;
-  border-top: 1px dashed #ffffff4d;
+  border-top: 1px dashed var(--hover);
 }
 
 .bars-labels {
@@ -69,7 +69,7 @@
   height: 4px;
   overflow: hidden;
   border-radius: 2px;
-  background: #ffffff1a;
+  background: var(--faint);
 }
 
 .meter i {
@@ -106,7 +106,7 @@
 }
 
 .so-far button:hover {
-  border-color: #ffffff52;
+  border-color: var(--hover);
 }
 
 /* ---------- Nights ---------- */

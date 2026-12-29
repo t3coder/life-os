@@ -6,7 +6,7 @@ import "./WeekGrid.css";
 const RULES = {
   study: ({ sessions }, day) => sessions.some((s) => s.ended_at && getDay(new Date(s.started_at)) === day),
   gym: ({ workouts }, day) => workouts.some((w) => w.date === day),
-  football: ({ football }, day) => football.some((f) => f.date === day),
+  sports: ({ played }, day) => played.some((p) => p.date === day),
   food: ({ meals }, day) => meals.some((m) => m.date === day),
   sleep: ({ sleep }, day) => sleep.some((s) => s.date === day),
 };

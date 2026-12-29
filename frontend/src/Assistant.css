@@ -1,0 +1,190 @@
+/* On a laptop the button stands next to the tab bar */
+.assistant-button {
+  position: fixed;
+  z-index: 7;
+  right: 24px;
+  bottom: 22px;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--raised);
+  font-weight: 500;
+  transition: border-color 0.15s;
+}
+
+.assistant-button:hover {
+  border-color: var(--hover);
+}
+
+/* The chat, at the right side of the page. The page next to it still works */
+.assistant-panel {
+  position: fixed;
+  z-index: 10;
+  inset: 16px 16px 16px auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 380px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--round-card);
+  background: var(--surface);
+  animation: assistant-in 0.2s ease-out;
+}
+
+@keyframes assistant-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* The speaker and the mic */
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.icon-button svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+}
+
+.icon-button[aria-pressed="false"] {
+  color: var(--dim);
+}
+
+.icon-button.recording {
+  border-color: transparent;
+  background: var(--late);
+  color: var(--background);
+  font-weight: 500;
+}
+
+.assistant-messages {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--scrollbar) transparent;
+  scrollbar-width: thin;
+}
+
+.assistant-panel .button {
+  flex: none; /* the box for your message gives up its room first */
+  padding: 0 16px;
+}
+
+.microphone {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.microphone select {
+  flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.assistant-messages .quick {
+  justify-items: start;
+}
+
+.assistant-message {
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere; /* long words wrap instead of spilling out */
+}
+
+/* Your own messages stand at the right */
+.assistant-message.user {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 8px 12px;
+  border-radius: var(--round);
+  background: var(--bubble);
+}
+
+.assistant-added {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.assistant-added > :first-child {
+  flex: 1;
+}
+
+.assistant-added .undone {
+  text-decoration: line-through;
+}
+
+.assistant-added button {
+  min-height: 44px;
+  padding: 0 4px;
+  font-weight: 500;
+  text-decoration: underline;
+}
+
+.assistant-added small {
+  flex-basis: 100%;
+  padding-bottom: 8px;
+}
+
+/* The tab bar needs the whole width here, so the button stands above it */
+@media (max-width: 960px) {
+  .assistant-button {
+    bottom: 106px;
+  }
+
+  .dashboard-body {
+    padding-bottom: 172px; /* so you can scroll the last card past the button */
+  }
+}
+
+/* On a phone the chat is the whole screen */
+@media (max-width: 640px) {
+  .assistant-button {
+    right: 18px;
+  }
+
+  .assistant-panel {
+    inset: 0;
+    width: auto;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+
+  /* The big "Open" button makes room, so the two stand next to each other */
+  .words-buttons {
+    padding-right: 60px;
+  }
+}
+
+/* A phone lying on its side */
+@media (max-height: 500px) and (min-aspect-ratio: 1/1) {
+  .assistant-button {
+    bottom: 76px;
+  }
+}

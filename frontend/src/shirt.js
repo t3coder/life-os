@@ -1,29 +1,14 @@
-// The name and number on the back of the shirt. They are saved in this browser only
+// Prints the name and number on the back of the shirt
 
 import { setShirt } from "./object3d/painter.js";
 import { getSpinner } from "./object3d/Spinner.js";
+import { getPreference } from "./preferences.js";
 
 const FONT = '"Big Shoulders Display", Impact, sans-serif';
-const DEFAULT = { name: "RAJAT", number: "10" };
-
-export function getShirt() {
-  try {
-    return { ...DEFAULT, ...JSON.parse(localStorage.getItem("shirt")) };
-  } catch {
-    return DEFAULT; // nothing saved, or the browser doesn't allow it
-  }
-}
-
-export function saveShirt(shirt) {
-  try {
-    localStorage.setItem("shirt", JSON.stringify(shirt));
-  } catch {
-    // Private windows can refuse to save. The shirt still changes until you close the page
-  }
-}
 
 // Writes the name and number in white on an empty picture, and puts that on the 3D shirt
-export function printShirt({ name, number }) {
+export function printShirt() {
+  const { name, number } = getPreference("shirt");
   const picture = document.createElement("canvas");
   picture.width = 768;
   picture.height = 768;

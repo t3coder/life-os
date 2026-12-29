@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { API } from "./api.js";
 import { formatMinutes, formatTimer } from "./dates.js";
 import { getPart } from "./parts.js";
+import { getPreference, usePreference } from "./preferences.js";
 import { useLog } from "./useLog.js";
 import "./FocusTimer.css";
 
@@ -29,7 +30,7 @@ function showNudge() {
   if (!canNotify || Notification.permission !== "granted") return null;
 
   try {
-    const nudge = new Notification("Back to focusing?", { body: randomNudge() });
+    const nudge = new Notification("Back to focusing?", { body: randomNudge(), silent: !getPreference("sound") });
     nudge.onclick = () => window.focus(); // clicking it brings you back to this tab
     return nudge;
   } catch {
@@ -44,7 +45,9 @@ function FocusTimer({ subjects }) {
   // What is chosen and typed in the form
   const [subject, setSubject] = useState("");
   const [topic, setTopic] = useState("");
-  const [plannedMinutes, setPlannedMinutes] = useState("");
+  const normalMinutes = usePreference("focusMinutes"); // from Settings, or null
+  const [typedMinutes, setTypedMinutes] = useState(null); // null means that you didn't change it
+  const plannedMinutes = typedMinutes ?? normalMinutes ?? "";
 
   // Did you allow notifications? "default" (not asked yet), "granted" or "denied"
   const [permission, setPermission] = useState(canNotify ? Notification.permission : "denied");
@@ -83,6 +86,15 @@ function FocusTimer({ subjects }) {
     const timer = clockWindow.setInterval(() => setNow(Date.now()), 1000);
     return () => clockWindow.clearInterval(timer); // stop ticking when the session ends
   }, [isRunning, miniWindow]);
+
+  // The mini window is a page of its own, so it must hear about dark or light too
+  useEffect(() => {
+    if (!miniWindow) return;
+    const copyLook = () => Object.assign(miniWindow.document.documentElement.dataset, document.documentElement.dataset);
+    copyLook();
+    window.addEventListener("look", copyLook);
+    return () => window.removeEventListener("look", copyLook);
+  }, [miniWindow]);
 
   // Close the mini window when the session ends
   useEffect(() => {
@@ -155,7 +167,7 @@ function FocusTimer({ subjects }) {
 
     if (saved) {
       setTopic("");
-      setPlannedMinutes("");
+      setTypedMinutes(null);
     } else {
       // The session didn't start, so the mini window isn't needed
       const mini = await miniPromise;
@@ -198,7 +210,7 @@ function FocusTimer({ subjects }) {
             Planned minutes, optional
             <input
               type="number" min="1" max="600"
-              value={plannedMinutes} onChange={(e) => setPlannedMinutes(e.target.value)}
+              value={plannedMinutes} onChange={(e) => setTypedMinutes(e.target.value)}
             />
           </label>
           <button type="submit" className="button main" disabled={saving}>Start</button>

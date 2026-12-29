@@ -2,10 +2,12 @@ import { useState } from "react";
 import { API } from "./api.js";
 import { WeekCard } from "./Charts.jsx";
 import { formatDate, getDay, sayDay } from "./dates.js";
-import { describeSet, getExerciseNames } from "./gymSets.js";
+import { getExerciseNames } from "./gymSets.js";
 import LongList from "./LongList.jsx";
 import RemoveButton from "./RemoveButton.jsx";
+import SetsLine from "./SetsLine.jsx";
 import { getKgLifted, getSets } from "./summary.js";
+import { showToast } from "./toast.js";
 import { useLog } from "./useLog.js";
 import Workout from "./Workout.jsx";
 
@@ -30,7 +32,7 @@ function describe(workout) {
   return `${workout.sets} x ${workout.reps}${weight}`;
 }
 
-// The lines for one day. The sets of one exercise go on one line: "10 x 20kg, 8 x 20kg"
+// The lines for one day. The sets of one exercise go on one line, in the order you did them
 function getLines(workouts) {
   const lines = [];
   for (const workout of workouts) {
@@ -39,8 +41,8 @@ function getLines(workouts) {
       continue;
     }
     const line = lines.find((other) => !other.workout && other.exercise === workout.exercise);
-    if (line) line.text = `${describeSet(workout)}, ${line.text}`; // the list is newest first
-    else lines.push({ exercise: workout.exercise, text: describeSet(workout) });
+    if (line) line.sets.unshift(workout.set); // the list is newest first
+    else lines.push({ exercise: workout.exercise, sets: [workout.set] });
   }
   return lines;
 }
@@ -48,6 +50,7 @@ function getLines(workouts) {
 function Gym({ now, lists }) {
   const all = lists.workouts; // the workouts below, together with the sets from Workout.jsx
   const { items: workouts, loading, saving, error, addItem, removeItem } = useLog(`${API}/workouts`);
+  const { error: setsError, send: sendSet, removeItem: removeSet } = useLog(`${API}/workout-sets`);
   const today = getDay(now);
 
   // What is typed in the form
@@ -88,6 +91,19 @@ function Gym({ now, lists }) {
       setWeight("");
       setNotes("");
     }
+  }
+
+  // Removes every set of one exercise on one day. The last one goes first, so the others keep their number
+  async function removeAllSets(name, sets) {
+    const removed = [];
+    for (const set of sets.toReversed()) {
+      if (!(await sendSet("DELETE", `/${set.id}`))) break;
+      removed.unshift(set);
+    }
+    if (removed.length === 0) return;
+    showToast(`Removed ${name}, ${removed.length} sets`, async () => {
+      for (const set of removed) await sendSet("POST", "", set); // one by one, so they come back in the same order
+    });
   }
 
   return (
@@ -160,6 +176,7 @@ function Gym({ now, lists }) {
 
       <section className="card full">
         <h3>Your workouts</h3>
+        {setsError && <p className="error" role="alert">{setsError}</p>}
         {loading && <p className="dim">Loading...</p>}
         {!loading && all.length === 0 && <p className="dim">No workouts yet. Log your first one above.</p>}
         <LongList items={groupByDate(all)} first={3}>
@@ -167,17 +184,24 @@ function Gym({ now, lists }) {
             <li key={group.date} className="day">
               <h4>{formatDate(group.date)}</h4>
               <ul className="rows">
-                {getLines(group.workouts).map(({ workout, exercise: name, text }) => (
-                  <li key={workout?.id ?? name} className="row">
+                {getLines(group.workouts).map(({ workout, exercise: name, text, sets: done }) => (workout ? (
+                  <li key={workout.id} className="row">
                     <span>
                       {name}
-                      {workout?.notes && <small>{workout.notes}</small>}
-                      {!workout && <small>{text}</small>}
+                      {workout.notes && <small>{workout.notes}</small>}
                     </span>
-                    {workout && <b>{text}</b>}
-                    {workout && <RemoveButton name={name} onClick={() => removeItem(workout, name)} />}
+                    <b>{text}</b>
+                    <RemoveButton name={name} onClick={() => removeItem(workout, name)} />
                   </li>
-                ))}
+                ) : (
+                  <SetsLine
+                    key={name}
+                    name={name}
+                    sets={done}
+                    onRemove={(set) => removeSet(set, `${name}, set ${set.set_number}`)}
+                    onRemoveAll={() => removeAllSets(name, done)}
+                  />
+                )))}
               </ul>
             </li>
           )}

@@ -5,13 +5,12 @@ import { daysUntil, formatMinutes, getDay, getLastDays } from "./dates.js";
 import { getPart } from "./parts.js";
 import RemoveButton from "./RemoveButton.jsx";
 import { getDue, getSets, getStudyMinutes, getTotal, sayDueDay } from "./summary.js";
-import Targets from "./Targets.jsx";
 import Todos from "./Todos.jsx";
 import { useLog } from "./useLog.js";
 import WeekGrid from "./WeekGrid.jsx";
 
 // The dashboard for today: your top 3, what is due, and how the day is going
-function Today({ now, lists, onOpen }) {
+function Today({ now, lists, onOpen, onSettings }) {
   const today = getDay(now);
   return (
     <>
@@ -25,7 +24,9 @@ function Today({ now, lists, onOpen }) {
         <p className="dim small">A filled dot means you logged something.</p>
       </section>
       <Exams today={today} subjects={lists.subjects} onOpen={onOpen} />
-      <Targets />
+      <p className="full dim small">
+        Your daily targets are in <button type="button" className="link" onClick={() => onSettings("targets")}>Settings</button>.
+      </p>
     </>
   );
 }
@@ -131,9 +132,9 @@ export function DueSoon({ today }) {
 
 // Study, food, training and sleep in one place. Tap a line to open its page
 export function SoFar({ today, lists, onOpen }) {
-  const { sessions, workouts, football, meals, sleep, targets } = lists;
+  const { sessions, workouts, played, meals, sleep, targets } = lists;
   const sets = getSets(workouts, today);
-  const played = getTotal(football, "minutes", today);
+  const minutesPlayed = getTotal(played, "minutes", today);
   const slept = getTotal(sleep, "hours", today) * 60;
   const grams = (n) => `${Math.round(n)} g`;
   const plain = (n) => Math.round(n).toLocaleString("en-IN");
@@ -145,7 +146,7 @@ export function SoFar({ today, lists, onOpen }) {
     { id: "food", name: "Calories", value: getTotal(meals, "calories", today), target: targets.calories, format: plain },
     { id: "sleep", name: "Sleep", value: slept, target: targets.sleep_hours * 60, format: formatMinutes, none: "Not logged" },
     { id: "gym", name: "Gym", value: sets, format: (n) => `${n} sets`, none: "Not today" },
-    { id: "football", name: "Football", value: played, format: formatMinutes, none: "Not today" },
+    { id: "sports", name: "Sports", value: minutesPlayed, format: formatMinutes, none: "Not today" },
   ];
 
   return (

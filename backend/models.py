@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Date, DateTime, Boolean, Float, Time
+from sqlalchemy import Column, Integer, String, Date, DateTime, Boolean, Float, Index, Time, func
 from sqlalchemy.orm import declarative_base
 
 Base = declarative_base()
@@ -51,12 +51,27 @@ class Workout(Base):
     notes = Column(String)
 
 
+class Sport(Base):
+    __tablename__ = "sports"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String, unique=True, nullable=False)
+    effort = Column(String, nullable=False)  # "light", "medium" or "hard", for the calories
+    has_goals = Column(Boolean, nullable=False, default=False)
+
+    # "Tennis" and "tennis" are the same sport
+    __table_args__ = (Index("sports_name_small_letters", func.lower(name), unique=True),)
+
+
+# The sessions of every sport. The name is from when there was only football
 class FootballSession(Base):
     __tablename__ = "football_sessions"
 
     id = Column(Integer, primary_key=True)
+    # The name of the sport. Newer than the table, see add_new_columns in database.py
+    sport = Column(String, nullable=False, default="Football", server_default="Football")
     date = Column(Date, nullable=False)
-    type = Column(String, nullable=False)  # for example "training" or "match"
+    type = Column(String, nullable=False)  # "training", "match" or "other". Always "other" if it isn't football
     minutes = Column(Integer, nullable=False)
     goals = Column(Integer, nullable=False)
     assists = Column(Integer, nullable=False)
@@ -72,6 +87,19 @@ class Meal(Base):
     description = Column(String, nullable=False)
     calories = Column(Integer)
     protein_g = Column(Float)
+
+
+# The calories and protein that you corrected yourself. They come before every other number
+class MyFood(Base):
+    __tablename__ = "my_foods"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String, unique=True, nullable=False)
+    grams = Column(Float)  # the numbers are for this many grams. Empty: for one serving
+    calories = Column(Integer, nullable=False)
+    protein_g = Column(Float)
+
+    __table_args__ = (Index("my_foods_name_small_letters", func.lower(name), unique=True),)
 
 
 class SleepLog(Base):
@@ -99,6 +127,7 @@ class Settings(Base):
 
     id = Column(Integer, primary_key=True)  # there is only ever one row, with id 1
     weight_kg = Column(Float)
+    height_cm = Column(Float)  # newer than the table, see add_new_columns in database.py
 
 
 class Targets(Base):

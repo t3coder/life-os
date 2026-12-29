@@ -35,5 +35,10 @@ function register(group, callback) {
 export const onMove = (callback) => register(movers, callback);
 export const onDraw = (callback) => register(drawers, callback);
 
-// Some people switch off animations in their computer's settings, because motion makes them ill
-export const LESS_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Some people switch off animations, in Settings or on their computer, because motion makes them ill.
+// public/look.js says it on the page. Every file that imports this always sees the newest value
+const wantsLessMotion = () => document.documentElement.dataset.motion === "less";
+export let LESS_MOTION = wantsLessMotion();
+window.addEventListener("look", () => {
+  LESS_MOTION = wantsLessMotion();
+});

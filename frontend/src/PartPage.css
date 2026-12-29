@@ -32,7 +32,7 @@
   height: 100vmax;
   margin: -50vmax 0 0 -55vmax;
   opacity: 0.5;
-  background: radial-gradient(closest-side, #222225, transparent);
+  background: radial-gradient(closest-side, var(--glow), transparent);
   will-change: transform;
 }
 
@@ -251,7 +251,7 @@
   position: relative;
   overflow-y: auto;
   padding: 8px var(--side) 128px;
-  scrollbar-color: #ffffff33 transparent;
+  scrollbar-color: var(--scrollbar) transparent;
   scrollbar-width: thin;
 }
 
@@ -289,7 +289,7 @@
   --part: var(--ink);
 }
 
-/* ---------- The tiles on the complete dashboard ---------- */
+/* ---------- The tiles on the overview ---------- */
 
 .tiles {
   display: grid;
@@ -308,7 +308,7 @@
 }
 
 .tile:hover {
-  border-color: #ffffff52;
+  border-color: var(--hover);
 }
 
 .tile .object3d {
@@ -358,7 +358,7 @@
 
 @media (min-width: 761px) and (min-aspect-ratio: 1001/1000) {
   /* The ball is round, so it needs a bit less room to look just as big */
-  .part-page[data-shown="football"] .front-slot {
+  .part-page[data-shown="sports"] .front-slot {
     top: 11%;
     right: 0;
     height: 68%;
@@ -426,11 +426,11 @@
     font-size: 16px;
   }
 
-  /* One small line: back, object, name, complete dashboard. The text goes under it */
+  /* One small line: back, object, name, overview. The text goes under it */
   .dashboard-head {
     display: grid;
-    grid-template-columns: 44px auto minmax(0, 1fr) auto;
-    gap: 4px 8px;
+    grid-template-columns: 44px auto minmax(0, 1fr) auto 44px;
+    gap: 4px 6px;
     padding: 12px 16px 10px;
   }
 
@@ -440,13 +440,13 @@
 
   .corner-slot {
     grid-area: 1 / 2;
-    width: 64px;
-    height: 64px;
+    width: 52px;
+    height: 52px;
   }
 
   .dashboard-head h2 {
     grid-area: 1 / 3;
-    font-size: 22px;
+    font-size: 20px;
   }
 
   .dashboard-head p {
@@ -464,10 +464,14 @@
     grid-area: 1 / 4;
   }
 
+  .dashboard-head .gear-button {
+    grid-area: 1 / 5;
+  }
+
   .dashboard-head .quiet-button {
     grid-area: 1 / 4;
-    width: 88px;
-    padding: 0 8px;
+    width: 82px;
+    padding: 0 4px;
     font-size: 13px;
     line-height: 1.15;
   }

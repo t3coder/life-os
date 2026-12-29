@@ -1,0 +1,148 @@
+/* It covers the page you came from, and also the bar at the bottom */
+.settings {
+  position: fixed;
+  z-index: 6;
+  inset: 0;
+  overflow-y: auto;
+  padding: 0 max(var(--edge), calc(50vw - 540px)) 96px;
+  outline: none;
+  overscroll-behavior: contain;
+  background: var(--background);
+  scrollbar-color: var(--scrollbar) transparent;
+  scrollbar-width: thin;
+  animation: settings-in 0.2s ease-out;
+}
+
+@keyframes settings-in {
+  from { opacity: 0; }
+}
+
+/* It stays in view while you scroll */
+.settings-head {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 0 16px;
+  background: var(--background);
+}
+
+.settings-head h2 {
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.settings .card {
+  scroll-margin-top: 88px; /* so the header doesn't cover it */
+}
+
+/* One choice, with its name above it */
+.setting {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.setting legend {
+  padding: 0 0 8px;
+}
+
+.setting .buttons {
+  align-items: center;
+}
+
+/* AI and voice: two next to each other if there is room */
+.voice-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  align-items: start;
+  gap: 20px;
+}
+
+.voice-choices .microphone {
+  width: 100%;
+}
+
+/* My data: three blocks with a line between them */
+.setting + .setting:has(h4) {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.settings .card > .setting:has(h4) {
+  justify-items: stretch;
+}
+
+.settings .shirt-form {
+  display: flex;
+  gap: 8px;
+}
+
+.settings .shirt-form label {
+  display: grid;
+  flex: 1;
+  gap: 6px;
+  color: var(--dim);
+  font-size: 13px;
+}
+
+.settings .shirt-form input {
+  width: 100%;
+  text-transform: uppercase;
+}
+
+.file-button {
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  cursor: pointer;
+}
+
+.file-button:focus-within {
+  outline: 2px solid var(--part);
+  outline-offset: 3px;
+}
+
+.reset-choice {
+  max-width: 520px;
+}
+
+.reset-choice button {
+  flex: none;
+}
+
+.settings .form > .button {
+  flex: none;
+}
+
+.button.danger {
+  border-color: transparent;
+  background: var(--late);
+  color: var(--background);
+}
+
+.button.danger:not(:disabled):hover {
+  background: color-mix(in oklab, var(--late) 88%, var(--ink));
+}
+
+.about {
+  gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .settings {
+    padding: 0 16px 96px;
+  }
+
+  .settings-head {
+    padding: 12px 0;
+  }
+
+  .settings-head h2 {
+    font-size: 22px;
+  }
+}

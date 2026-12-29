@@ -8,13 +8,13 @@ const DRAWING = `
   <svg viewBox="-50 -50 100 100">
     <defs>
       <linearGradient id="hand-metal" x1="0" x2="1">
-        <stop offset="0" stop-color="#fff7ea"/><stop offset=".5" stop-color="#cdbfae"/><stop offset="1" stop-color="#8d7a69"/>
+        <stop offset="0" stop-color="var(--hand-1)"/><stop offset=".5" stop-color="var(--hand-2)"/><stop offset="1" stop-color="var(--hand-3)"/>
       </linearGradient>
     </defs>
     <path class="hour" fill="url(#hand-metal)" fill-rule="evenodd" d="${HOUR}"/>
     <path class="minute" fill="url(#hand-metal)" fill-rule="evenodd" d="${MINUTE}"/>
-    <path class="second" fill="#ff6b1f" d="${SECOND}"/>
-    <circle r="2.1" fill="#ff6b1f"/><circle r=".9" fill="#0b0908"/>
+    <path class="second" fill="var(--hand-second)" d="${SECOND}"/>
+    <circle r="2.1" fill="var(--hand-second)"/><circle r=".9" fill="var(--hand-3)"/>
   </svg>`;
 
 export class ClockHands {

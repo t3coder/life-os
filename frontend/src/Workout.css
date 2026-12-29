@@ -33,3 +33,26 @@
   justify-content: space-between;
   gap: 4px 16px;
 }
+
+/* "Your workouts": the sets of one exercise, as buttons on their own line */
+.sets-line {
+  flex-wrap: wrap;
+}
+
+.sets-line .chips {
+  flex-basis: 100%;
+  padding-bottom: 4px;
+}
+
+.sets-line .chips .chip {
+  color: var(--ink);
+}
+
+.sets-line .chips .remove-all {
+  color: var(--late);
+}
+
+/* On a phone, "Done" stays next to the name */
+.row.sets-line:has(.chips) > :first-child {
+  flex: 1 1 0;
+}

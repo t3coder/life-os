@@ -2,6 +2,7 @@ import { useState } from "react";
 import { API } from "./api.js";
 import { Meter } from "./Charts.jsx";
 import { formatMinutes } from "./dates.js";
+import { ControllerCredit } from "./Credits.jsx";
 import LongList from "./LongList.jsx";
 import RemoveButton from "./RemoveButton.jsx";
 import { pickFun } from "./summary.js";
@@ -67,11 +68,7 @@ function Fun() {
 
       <AddForm />
 
-      {/* The licence of the controller asks for this line, so please keep it */}
-      <p className="card-credit">
-        Controller model: <a href="https://sketchfab.com/3d-models/game-controller-version-1-370605dc38244553bc339afb5cab4e2c" target="_blank" rel="noreferrer">Game Controller, Version 1</a> by
-        Reality_3D, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>, relit and rendered.
-      </p>
+      <p className="card-credit"><ControllerCredit /></p>
     </>
   );
 }
@@ -145,7 +142,7 @@ function Stars({ title, rating, onRate }) {
           className={n <= (rating ?? 0) ? "is-on" : undefined}
           onClick={() => onRate(n)}
         >
-          ★
+          {n <= (rating ?? 0) ? "★" : "☆"}
         </button>
       ))}
     </span>

@@ -1,17 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import GearButton from "./GearButton.jsx";
 import { startHomeMotion } from "./homeMotion.js";
 import Object3D from "./object3d/Object3D.jsx";
 import { LESS_MOTION } from "./object3d/frames.js";
 import { PARTS } from "./parts.js";
-import ShirtName from "./ShirtName.jsx";
 import WeekGrid from "./WeekGrid.jsx";
 import "./Home.css";
 
 // The first page. You scroll past the person and his labels, and then come the boxes.
 // onOpen(part, start) opens a part. "start" says what was clicked, so the jump can begin there
-function Home({ ref, now, words, lists, onOpen }) {
-  const [editingShirt, setEditingShirt] = useState(false);
-
+function Home({ ref, now, words, lists, onOpen, onSettings }) {
   // The scrolling itself is plain JavaScript (homeMotion.js), because it runs on every frame
   useEffect(() => startHomeMotion(ref.current), [ref]);
 
@@ -33,9 +31,12 @@ function Home({ ref, now, words, lists, onOpen }) {
     <main ref={ref} className="home" tabIndex={-1}>
       <header className="home-bar">
         <span className="date">{date}</span>
-        <button type="button" className="quiet-button" onClick={() => onOpen(PARTS[0], { view: 2 })}>
-          Complete dashboard
-        </button>
+        <div className="bar-buttons">
+          <button type="button" className="quiet-button" onClick={() => onOpen(PARTS[0], { view: 2 })}>
+            Overview
+          </button>
+          <GearButton onClick={onSettings} />
+        </div>
       </header>
 
       {/* This area is 3 screens tall, but the stage inside it stays in view while you scroll */}
@@ -67,19 +68,9 @@ function Home({ ref, now, words, lists, onOpen }) {
           ))}
 
           <div className="home-intro">
-            {editingShirt
-              ? <ShirtName />
-              : <p>Study, gym, football, food, sleep and fun in one place.</p>}
+            <p>Study, gym, sports, food, sleep and fun in one place.</p>
             <div className="buttons">
               <button type="button" className="button main" onClick={scrollToLabels}>Scroll down</button>
-              <button
-                type="button"
-                className="quiet-button"
-                aria-expanded={editingShirt}
-                onClick={() => setEditingShirt(!editingShirt)}
-              >
-                {editingShirt ? "Done" : "Edit shirt"}
-              </button>
             </div>
           </div>
         </div>
@@ -106,7 +97,7 @@ function Home({ ref, now, words, lists, onOpen }) {
           ))}
           <button type="button" className="wide-box" onClick={() => onOpen(PARTS[0], { view: 2 })}>
             <span>
-              <b>Complete dashboard</b>
+              <b>Overview</b>
               <span className="dim">Everything on one page</span>
             </span>
             <WeekGrid lists={lists} now={now} />

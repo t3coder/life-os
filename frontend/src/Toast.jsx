@@ -15,7 +15,7 @@ function Toast() {
       {toast && (
         <p className="toast">
           <span>{toast.text}</span>
-          <button type="button" onClick={handleUndo}>Undo</button>
+          {toast.undo && <button type="button" onClick={handleUndo}>Undo</button>}
         </p>
       )}
     </div>

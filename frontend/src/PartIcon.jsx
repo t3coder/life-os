@@ -17,7 +17,7 @@ const ICONS = {
     </>
   ),
   gym: <path className="dumbbell" d="M3 10v4M6.5 7v10M17.5 7v10M21 10v4M6.5 12h11" />,
-  football: (
+  sports: (
     <path
       className="ball"
       d="M20.7 12a8.7 8.7 0 1 1-17.4 0 8.7 8.7 0 0 1 17.4 0zM12 8.3l3.5 2.5-1.3 4.1H9.8l-1.3-4.1zM12 8.3v-5M15.5 10.8l4.7-1.5M14.2 14.9l2.9 4M9.8 14.9l-2.9 4M8.5 10.8L3.8 9.3"
