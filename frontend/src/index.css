@@ -1,111 +1,669 @@
-:root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+/* The look of the whole app: colours, letters, buttons, forms and cards.
+   Change something here and it changes everywhere */
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
-
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
+/* This tells the browser that --part is a colour, so it can fade from one colour to the next */
+@property --part {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #ededef;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
+:root {
+  color-scheme: dark;
+  --background: #0c0c0d;
+  --ink: #ededef; /* normal text */
+  --dim: #9b9ba3; /* text that matters less */
+  --line: #ffffff17; /* thin lines */
+  --border: #ffffff26; /* around boxes and buttons */
+  --surface: #141416; /* cards */
+  --raised: #1d1d20; /* buttons, and things that lie on top of the page */
+  --late: #e88b80;
+  --round-card: 12px;
+  --round: 8px; /* buttons and boxes */
+  --edge: clamp(16px, 3.4vw, 48px); /* the space at the sides of the page */
+}
 
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
 }
 
 body {
   margin: 0;
+  overflow: hidden; /* every page scrolls inside itself */
+  overscroll-behavior: none;
+  background: var(--background);
+  color: var(--ink);
+  font: 15px/1.5 "Instrument Sans", system-ui, sans-serif;
 }
 
-#root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
+.app {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+
+h1, h2, h3, h4, p, ul, dl, dd, fieldset {
+  margin: 0;
+  padding: 0;
+}
+
+h3, h4 {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+fieldset {
+  border: 0;
+}
+
+a {
+  color: inherit;
+}
+
+button,
+input,
+select {
+  color: inherit;
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--part);
+  outline-offset: 3px;
+}
+
+/* ---------- Text ---------- */
+
+.dim {
+  color: var(--dim);
+}
+
+.small {
+  font-size: 13px;
+}
+
+.late {
+  color: var(--late) !important;
+}
+
+.error {
+  color: var(--late);
+}
+
+.date {
+  font-size: 17px;
+  font-weight: 500;
+}
+
+/* A big number, with a small unit behind it. Only these numbers have the colour of the part */
+.number {
+  color: var(--part);
+  font-size: 40px;
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.number small {
+  margin-left: 6px;
+  color: var(--dim);
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+/* Every digit has the same width, so numbers line up and don't jump */
+.number, .date, .row b, .bars, .night, .so-far, .total, .chip, .playing {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Only for screen readers */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* ---------- Buttons ---------- */
+
+button {
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.button,
+.quiet-button,
+.chip,
+.round-button {
+  border: 1px solid var(--border);
+  border-radius: var(--round);
+  background: var(--raised);
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.button {
+  min-height: 44px;
+  padding: 0 20px;
+  font-weight: 500;
+}
+
+/* The one main button of a page. It has the colour of the part */
+.button.main {
+  border-color: transparent;
+  background: var(--part);
+  color: var(--background);
+}
+
+.quiet-button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+}
+
+.chip {
+  min-height: 44px;
+  padding: 0 14px;
+  border-color: var(--line);
+  background: none;
+}
+
+.button:not(.main):hover,
+.quiet-button:hover,
+.chip:hover,
+.round-button:hover {
+  border-color: #ffffff52;
+}
+
+.button.main:hover {
+  background: color-mix(in oklab, var(--part) 88%, white);
+}
+
+.chip[aria-pressed="true"] {
+  border-color: var(--part);
+  background: color-mix(in oklab, var(--part) 14%, transparent);
+}
+
+/* "Remove" is on every line, so it stays quiet until you point at it */
+.row .chip:last-child {
+  color: var(--dim);
+}
+
+.row .chip:last-child:hover {
+  color: var(--ink);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* A square button with an arrow in it */
+.round-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+}
+
+.round-button::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border: solid var(--ink);
+  border-width: 1.5px 0 0 1.5px;
+}
+
+.round-button.up::before {
+  rotate: 45deg;
+  translate: 0 3px;
+}
+
+.round-button.left::before {
+  rotate: -45deg;
+  translate: 3px 0;
+}
+
+/* A line you can tick off. aria-pressed says if it is done, also for screen readers */
+.tick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  text-align: left;
+}
+
+.tick::before {
+  content: "";
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--dim);
+  border-radius: 50%;
+}
+
+.tick:hover::before {
+  border-color: var(--part);
+}
+
+.tick[aria-pressed="true"] {
+  color: var(--dim);
+  text-decoration: line-through;
+}
+
+.tick[aria-pressed="true"]::before {
+  border-color: var(--part);
+  background: var(--part);
+}
+
+/* ---------- Forms ---------- */
+
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+/* Boxes share the line. A box that needs more room starts wider */
+.form label {
+  display: grid;
+  flex: 1 1 84px;
+  gap: 6px;
+  color: var(--dim);
+  font-size: 13px;
+}
+
+.form .medium {
+  flex-basis: 150px;
+}
+
+.form .wide {
+  flex-basis: 240px;
+}
+
+.form .whole-line,
+.form .chips {
+  flex-basis: 100%;
+}
+
+.push-down {
+  margin-top: auto; /* sticks to the bottom of its card */
+}
+
+input,
+select {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--round);
+  background: var(--background);
+  color: var(--ink);
+  font-size: 16px; /* smaller than 16px, and an iPhone zooms in when you tap the box */
+}
+
+input::placeholder {
+  color: #85858d;
+}
+
+/* Our own arrow, so it looks the same in every browser */
+select {
+  padding-right: 32px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%239b9ba3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    var(--background) no-repeat right 12px center / 12px;
+  appearance: none;
+}
+
+option {
+  background: var(--raised);
+}
+
+/* No small arrows in the number boxes */
+input[type="number"] {
+  appearance: textfield;
+}
+
+input::-webkit-inner-spin-button {
+  display: none;
+}
+
+.one-line {
+  display: flex;
+  gap: 8px;
+}
+
+/* ---------- Cards ---------- */
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 16px;
+  max-width: 1320px;
+  margin: auto;
+}
+
+.cards[hidden] {
+  display: none;
+}
+
+.card {
   display: flex;
   flex-direction: column;
-  box-sizing: border-box;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--round-card);
+  background: var(--surface);
 }
 
-h1,
-h2 {
-  font-family: var(--heading);
+.third {
+  grid-column: span 2;
+}
+
+.half {
+  grid-column: span 3;
+}
+
+.two-thirds {
+  grid-column: span 4;
+}
+
+.full {
+  grid-column: 1 / -1;
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.card-head h3 {
+  flex: 1;
+}
+
+.card-credit {
+  grid-column: 1 / -1;
+  color: var(--dim);
+  font-size: 13px;
+}
+
+/* ---------- Lists ---------- */
+
+.rows {
+  list-style: none;
+}
+
+.rows:empty {
+  display: none; /* otherwise an empty list still leaves a gap */
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.row:first-child {
+  border-top: 0;
+}
+
+.row > :first-child {
+  flex: 1;
+  overflow-wrap: anywhere; /* long words wrap instead of spilling out */
+}
+
+.row small {
+  display: block;
+  color: var(--dim);
+  font-size: 13px;
+}
+
+.row b {
+  flex: none;
+  min-width: 58px;
   font-weight: 500;
-  color: var(--text-h);
+  text-align: right;
 }
 
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
+/* A label for something that has passed, like an exam. Plain grey, so it does not look like a button */
+.row b.over {
+  color: var(--dim);
+  font-weight: 400;
+}
+
+.row .chip {
+  flex: none;
+  font-size: 13px;
+}
+
+/* Gym: one block for each day */
+.day + .day {
+  margin-top: 18px;
+}
+
+.more {
+  align-self: flex-start;
+  font-size: 13px;
+}
+
+.weight {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.weight input {
+  width: 92px;
+  padding: 0 8px;
+  text-align: center;
+}
+
+/* ---------- Food: the two totals ---------- */
+
+.total {
+  display: grid;
+  gap: 12px;
+}
+
+.total + .total {
+  margin-top: 8px;
+}
+
+/* ---------- Fun ---------- */
+
+.playing {
+  display: grid;
+  gap: 8px;
+}
+
+.playing p {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.playing .chip {
+  font-size: 13px;
+}
+
+.stars {
+  display: flex;
+}
+
+.stars button {
+  width: 32px;
+  height: 44px;
+  padding: 0;
+  color: #ffffff33;
+  font-size: 18px;
+}
+
+.stars .is-on {
+  color: var(--part);
+}
+
+.quick {
+  display: grid;
+  gap: 8px;
+}
+
+.quick h4 {
+  color: var(--dim);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+/* ---------- "Removed ..." with an Undo button ---------- */
+
+.toast-area {
+  position: fixed;
+  z-index: 8;
+  inset: auto 14px 104px;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 4px 4px 4px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--round-card);
+  background: var(--raised);
+  pointer-events: auto;
+  animation: toast-in 0.2s ease-out;
+}
+
+.toast button {
+  min-height: 44px;
+  padding: 0 16px;
+  font-weight: 500;
+  text-decoration: underline;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
   }
 }
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
+
+/* ---------- The message when the backend is off ---------- */
+
+.offline {
+  position: fixed;
+  z-index: 9;
+  inset: auto 16px 104px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  max-width: 720px;
+  margin: auto;
+  padding: 12px 12px 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--round-card);
+  background: var(--raised);
+}
+
+.offline span {
+  flex: 1 1 260px;
+}
+
+/* ---------- Smaller windows ---------- */
+
+@media (max-width: 940px) {
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .third,
+  .two-thirds {
+    grid-column: 1 / -1;
+  }
+
+  .half {
+    grid-column: span 1;
   }
 }
-p {
-  margin: 0;
+
+@media (max-width: 700px) {
+  .half {
+    grid-column: 1 / -1;
+  }
 }
 
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
+@media (max-width: 640px) {
+  .cards {
+    gap: 12px;
+  }
+
+  .card {
+    padding: 16px;
+  }
+
+  .form .button {
+    flex-grow: 1; /* easier to hit with a thumb */
+  }
+
+  .quiet-button {
+    padding: 0 14px;
+    font-size: 13px;
+  }
+
+  /* A row with several things in it: the name takes the first line */
+  .row:has(> :nth-child(3)) {
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+
+  .row:has(> :nth-child(3)) > :first-child {
+    flex-basis: 100%;
+  }
+
+  .row:has(> :nth-child(3)) > :last-child {
+    margin-left: auto;
+  }
 }
 
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

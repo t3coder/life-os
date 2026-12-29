@@ -1,0 +1,35 @@
+/* The rest timer: the clock, and the buttons next to it */
+.rest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+}
+
+.rest > :first-child {
+  flex: 1 1 84px;
+}
+
+.rest .chip {
+  padding: 0 10px; /* so the clock and all three buttons fit on one line of a phone */
+}
+
+.rest-clock {
+  color: var(--part);
+  font-size: 32px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums; /* every digit has the same width, so it doesn't jump */
+}
+
+/* "Last: 10 x 20kg" above the boxes for the next set */
+.next-set {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+}

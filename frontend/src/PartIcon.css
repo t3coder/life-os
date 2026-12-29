@@ -1,0 +1,91 @@
+.part-icon {
+  width: 22px;
+  height: 22px;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+}
+
+/* Everything turns around the middle of the icon, unless it says something else */
+.part-icon * {
+  transform-origin: 12px 12px;
+}
+
+/* When a part opens, its icon moves once, for 0.4 seconds.
+   If your computer asks for less motion, index.css switches all of this off */
+[aria-current] .part-icon * {
+  animation-duration: 0.4s;
+  animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+[aria-current] .minute-hand { animation-name: turn-around; }
+[aria-current] .hour-hand { animation-name: turn-a-bit; }
+[aria-current] .book-page { animation-name: page-open; }
+[aria-current] .dumbbell { animation-name: lift; }
+[aria-current] .ball { animation-name: roll; }
+[aria-current] .bowl { animation-name: bounce; }
+[aria-current] .controller { animation-name: tilt; }
+
+.bowl {
+  transform-origin: 12px 20px;
+}
+
+@keyframes turn-around {
+  from { transform: rotate(-360deg); }
+}
+
+@keyframes turn-a-bit {
+  from { transform: rotate(-60deg); }
+}
+
+/* The right page starts on top of the left one */
+@keyframes page-open {
+  from { transform: scaleX(-1); }
+}
+
+@keyframes lift {
+  45% { transform: translateY(-4px); }
+}
+
+@keyframes roll {
+  from { transform: translateX(-7px) rotate(-216deg); }
+}
+
+@keyframes bounce {
+  40% { transform: translateY(-3px); }
+  75% { transform: scaleY(0.95); }
+}
+
+@keyframes tilt {
+  35% { transform: rotate(-12deg); }
+  70% { transform: rotate(6deg); }
+}
+
+/* The lamp goes on, and stays on while Sleep is open */
+.part-icon .light {
+  fill: #ffc673;
+  stroke: none;
+  opacity: 0;
+}
+
+[aria-current] .light {
+  opacity: 0.28;
+  animation-name: light-on;
+}
+
+[aria-current] .shade {
+  fill: #ffc67340;
+  animation-name: shade-on;
+}
+
+@keyframes light-on {
+  from { opacity: 0; }
+  60% { opacity: 0.5; }
+}
+
+@keyframes shade-on {
+  from { fill: transparent; }
+}

@@ -1,165 +1,116 @@
-/* The colours, like var(--border), come from index.css */
-
-.focus-timer {
-  width: 100%;
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 0 20px 40px;
-  box-sizing: border-box;
-  text-align: left;
-}
-
-.focus-timer h3 {
-  margin: 0 0 4px;
-  color: var(--text-h);
-  font-size: 18px;
-  font-weight: 500;
-}
-
-/* ---------- Form ---------- */
-
-.focus-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px;
-  margin-top: 16px;
-}
-
-.focus-form label {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 140px;
-  gap: 4px;
-  font-size: 14px;
-}
-
-.focus-form input {
-  width: 100%;
-  height: 40px;
-  padding: 0 10px;
-  box-sizing: border-box;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg);
-  color: var(--text-h);
-  font: inherit;
-  font-size: 16px;
-}
-
-/* ---------- Buttons ---------- */
-
-.focus-timer button {
-  height: 40px;
-  padding: 0 16px;
-  border: 1px solid var(--accent-border);
-  border-radius: 6px;
-  background: var(--accent-bg);
-  color: var(--text-h);
-  font: inherit;
-  font-size: 16px;
-  cursor: pointer;
-}
-
-.focus-timer button:hover {
-  border-color: var(--accent);
-}
-
-.focus-timer button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-/* ---------- Running session ---------- */
-
-.focus-running {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 16px;
-  margin-top: 16px;
-  padding: 16px;
-  border: 1px solid var(--accent-border);
-  border-radius: 8px;
-}
-
-.focus-info {
-  flex: 1 1 200px;
-  min-width: 0;
-  overflow-wrap: anywhere; /* long words wrap instead of spilling out */
-}
-
-.focus-info p {
-  font-size: 15px;
+.focus {
+  justify-content: space-between;
 }
 
 .focus-clock {
-  color: var(--text-h);
-  font-size: 36px;
+  color: var(--part);
+  font-size: clamp(56px, 7vw, 84px);
+  font-weight: 500;
   line-height: 1;
   font-variant-numeric: tabular-nums; /* every digit has the same width, so it doesn't jump */
+  letter-spacing: -0.02em;
 }
 
-/* ---------- Floating mini window ---------- */
-
-.focus-mini {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  min-height: 100vh;
-  padding: 12px;
-  box-sizing: border-box;
-  text-align: center;
-}
-
-.focus-mini-subject {
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--text-h);
-  white-space: nowrap;
-  text-overflow: ellipsis; /* a long subject ends in "..." */
-}
-
-.focus-mini-nudge {
-  font-size: 14px;
-}
-
-/* ---------- Recent sessions ---------- */
-
-.focus-timer .focus-recent-title {
-  margin-top: 24px;
+.focus-running {
+  display: grid;
+  gap: 16px;
 }
 
 .focus-recent {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 15px;
+  color: var(--dim);
 }
 
-.focus-recent li {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--border);
-  overflow-wrap: anywhere;
+/* ---------- The floating mini window ---------- */
+
+/* --part is the blue of the Study page. FocusTimer.jsx sets it */
+.focus-mini {
+  height: 100vh;
+  padding: 8px;
+  background: var(--background);
 }
 
-.focus-minutes {
-  flex-shrink: 0;
+.focus-mini-card {
+  display: grid;
+  place-content: center;
+  place-items: center;
+  gap: 12px;
+  height: 100%;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--round-card);
+  background: var(--surface);
+  text-align: center;
 }
 
-/* ---------- Messages ---------- */
-
-.focus-error {
-  margin: 12px 0;
-  color: #d92d20;
+/* The ring and the clock lie on top of each other, in the same place */
+.focus-mini-timer {
+  display: grid;
+  place-items: center;
+  width: 128px;
 }
 
-.focus-hint {
+.focus-mini-timer > * {
+  grid-area: 1 / 1;
+}
+
+.focus-mini svg {
+  width: 100%;
+  overflow: visible;
+  transform: rotate(-90deg); /* start at the top, like a clock */
+}
+
+.focus-mini circle {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 4;
+}
+
+.focus-mini .done {
+  stroke: var(--part);
+  stroke-linecap: round;
+}
+
+.focus-mini .focus-clock {
+  color: var(--ink);
+  font-size: 30px;
+}
+
+.focus-mini-words {
+  max-width: 100%;
+}
+
+.focus-mini-subject {
+  overflow: hidden;
+  color: var(--part);
+  font-weight: 500;
+  text-overflow: ellipsis; /* a long subject ends in "..." */
+  white-space: nowrap;
+}
+
+.focus-mini-nudge {
+  color: var(--dim);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.focus-mini .error {
+  color: var(--late);
+}
+
+.focus-mini .button {
+  min-height: 34px;
   margin-top: 8px;
-  font-size: 14px;
+}
+
+/* If you make the window low and wide, the words go next to the ring */
+@media (max-height: 230px) {
+  .focus-mini-card {
+    grid-template-columns: auto 1fr;
+    place-content: center stretch;
+    text-align: left;
+  }
+
+  .focus-mini-timer {
+    width: min(116px, 100vh - 56px);
+  }
 }

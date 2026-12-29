@@ -1,25 +1,34 @@
 import os
 from datetime import date, datetime, time, timezone
+from typing import Literal
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from sqlalchemy import text
+from sqlalchemy import func, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from database import engine
+from food_lookup import LookupFailed, look_up_food
 from models import (
     Assignment,
     Base,
+    DailyTask,
     FootballSession,
+    FunItem,
     Meal,
     NewsArticle,
+    Settings,
     SleepLog,
     StudySession,
+    Subject,
+    Targets,
+    Todo,
     Workout,
+    WorkoutSet,
 )
 
 # Create any tables from models.py that don't exist in the database yet
@@ -28,6 +37,11 @@ Base.metadata.create_all(bind=engine)
 # Where the job market news comes from, and what to search for
 GNEWS_URL = "https://gnews.io/api/v4/search"
 NEWS_QUERY = "(hiring OR layoffs OR placements) AND software AND India"
+
+# How hard football is on the body (its "MET"), used to estimate calories.
+# The numbers are from the 2024 Adult Compendium of Physical Activities
+MATCH_MET = 9.5
+TRAINING_MET = 7
 
 app = FastAPI()
 
@@ -165,6 +179,7 @@ class FootballOut(BaseModel):
     goals: int
     assists: int
     notes: str | None
+    calories_burned: int | None  # an estimate. Empty until you save your weight
 
 
 # Food: add, update, and what comes back
@@ -191,6 +206,25 @@ class MealOut(BaseModel):
     description: str
     calories: int | None
     protein_g: float | None
+
+
+# Food lookup: the text you typed, and the numbers that were found
+class FoodLookup(BaseModel):
+    text: str = Field(min_length=1, max_length=300)
+
+
+class FoundFood(BaseModel):
+    name: str
+    grams: int
+    calories: int
+    protein_g: float
+    usda_name: str  # the food in the USDA database that the numbers come from
+
+
+class FoodLookupOut(BaseModel):
+    calories: int
+    protein_g: float
+    items: list[FoundFood]
 
 
 # Sleep: add, update, and what comes back.
@@ -220,6 +254,130 @@ class SleepOut(BaseModel):
     hours: float
     quality: int
     notes: str | None
+
+
+# Subjects: add, and what comes back
+class SubjectCreate(BaseModel):
+    name: str
+    exam_date: DateType | None = None
+
+
+class SubjectOut(BaseModel):
+    id: int
+    name: str
+    exam_date: DateType | None
+
+
+# Settings: update, and what comes back
+class SettingsUpdate(BaseModel):
+    weight_kg: float | None = Field(default=None, ge=30, le=200)
+
+
+class SettingsOut(BaseModel):
+    weight_kg: float | None
+
+
+# Daily targets: update, and what comes back. Every target can be left empty
+class TargetsUpdate(BaseModel):
+    study_minutes: int | None = Field(default=None, ge=1, le=1440)
+    protein_g: int | None = Field(default=None, ge=1, le=500)
+    calories: int | None = Field(default=None, ge=500, le=10000)
+    sleep_hours: float | None = Field(default=None, ge=1, le=16)
+
+
+class TargetsOut(BaseModel):
+    study_minutes: int | None
+    protein_g: int | None
+    calories: int | None
+    sleep_hours: float | None
+
+
+# Top 3 for the day: add, update, and what comes back
+class TaskCreate(BaseModel):
+    date: DateType
+    title: str
+    done: bool = False
+
+
+class TaskUpdate(BaseModel):
+    title: str = None
+    done: bool = None
+
+
+class TaskOut(BaseModel):
+    id: int
+    date: DateType
+    title: str
+    done: bool
+
+
+# Movies and games: add, update, and what comes back.
+# Literal means: only these words are allowed
+class FunItemCreate(BaseModel):
+    title: str
+    kind: Literal["movie", "game"]
+    status: Literal["want", "playing", "done"] = "want"
+    minutes: int = Field(ge=1, le=600)
+    mood: str | None = None
+    rating: int | None = Field(default=None, ge=1, le=5)
+    progress: int = Field(default=0, ge=0, le=100)
+
+
+class FunItemUpdate(BaseModel):
+    title: str = None
+    status: Literal["want", "playing", "done"] = None
+    minutes: int = Field(default=None, ge=1, le=600)
+    mood: str | None = None
+    rating: int | None = Field(default=None, ge=1, le=5)
+    progress: int = Field(default=None, ge=0, le=100)
+
+
+class FunItemOut(BaseModel):
+    id: int
+    title: str
+    kind: str
+    status: str
+    minutes: int
+    mood: str | None
+    rating: int | None
+    progress: int
+
+
+# To-do list: add, tick off, and what comes back
+class TodoCreate(BaseModel):
+    text: str
+    date: DateType
+    done: bool = False
+
+
+class TodoUpdate(BaseModel):
+    done: bool
+
+
+class TodoOut(BaseModel):
+    id: int
+    text: str
+    done: bool
+    date: DateType
+    created_at: datetime
+
+
+# Gym sets: add, and what comes back. The backend fills in set_number and created_at
+class WorkoutSetCreate(BaseModel):
+    workout_date: DateType
+    exercise: str
+    reps: int = Field(ge=1, le=1000)
+    weight_kg: float | None = Field(default=None, ge=0, le=1000)
+
+
+class WorkoutSetOut(BaseModel):
+    id: int
+    workout_date: DateType
+    exercise: str
+    set_number: int
+    reps: int
+    weight_kg: float | None
+    created_at: datetime
 
 
 # ---------- Database session ----------
@@ -424,9 +582,22 @@ def delete_workout(id: int, db: Session = Depends(get_db)):
 
 # ---------- Football ----------
 
+# Works out the calories for one session: MET x weight x hours, rounded to the nearest 5
+def add_calories(football_session, db):
+    settings = db.get(Settings, 1)
+    if settings is None or settings.weight_kg is None:
+        football_session.calories_burned = None
+    else:
+        met = MATCH_MET if football_session.type == "match" else TRAINING_MET
+        calories = met * settings.weight_kg * football_session.minutes / 60
+        football_session.calories_burned = round(calories / 5) * 5
+    return football_session
+
+
 @app.get("/football", response_model=list[FootballOut])
 def list_football_sessions(db: Session = Depends(get_db)):
-    return db.query(FootballSession).order_by(FootballSession.date.desc(), FootballSession.id.desc()).all()
+    sessions = db.query(FootballSession).order_by(FootballSession.date.desc(), FootballSession.id.desc()).all()
+    return [add_calories(football_session, db) for football_session in sessions]
 
 
 @app.post("/football", response_model=FootballOut, status_code=201)
@@ -435,7 +606,7 @@ def create_football_session(data: FootballCreate, db: Session = Depends(get_db))
     db.add(football_session)
     db.commit()
     db.refresh(football_session)
-    return football_session
+    return add_calories(football_session, db)
 
 
 @app.patch("/football/{id}", response_model=FootballOut)
@@ -449,7 +620,7 @@ def update_football_session(id: int, data: FootballUpdate, db: Session = Depends
 
     db.commit()
     db.refresh(football_session)
-    return football_session
+    return add_calories(football_session, db)
 
 
 @app.delete("/football/{id}", status_code=204)
@@ -463,6 +634,15 @@ def delete_football_session(id: int, db: Session = Depends(get_db)):
 
 
 # ---------- Food ----------
+
+# Finds the calories and protein for a text like "100g rice". It doesn't save anything
+@app.post("/food-lookup", response_model=FoodLookupOut)
+def find_food(data: FoodLookup):
+    try:
+        return look_up_food(data.text)
+    except LookupFailed as problem:
+        raise HTTPException(status_code=502, detail=str(problem))
+
 
 @app.get("/meals", response_model=list[MealOut])
 def list_meals(db: Session = Depends(get_db)):
@@ -552,4 +732,271 @@ def delete_sleep_log(id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Sleep log not found")
 
     db.delete(sleep_log)
+    db.commit()
+
+
+# ---------- Subjects ----------
+
+@app.get("/subjects", response_model=list[SubjectOut])
+def list_subjects(db: Session = Depends(get_db)):
+    # The soonest exam first. Subjects with no exam date come last
+    return db.query(Subject).order_by(Subject.exam_date.nulls_last(), Subject.name).all()
+
+
+@app.post("/subjects", response_model=SubjectOut, status_code=201)
+def create_subject(data: SubjectCreate, db: Session = Depends(get_db)):
+    name = data.name.strip()
+    if not name:
+        raise HTTPException(status_code=422, detail="Type a subject name")
+
+    # Compare in small letters, so "dbms" and "DBMS" count as the same subject
+    same_name = db.query(Subject).filter(func.lower(Subject.name) == name.lower()).first()
+    if same_name is not None:
+        raise HTTPException(status_code=409, detail=f"{same_name.name} is already in your subjects")
+
+    subject = Subject(name=name, exam_date=data.exam_date)
+    db.add(subject)
+    db.commit()
+    db.refresh(subject)
+    return subject
+
+
+@app.delete("/subjects/{id}", status_code=204)
+def delete_subject(id: int, db: Session = Depends(get_db)):
+    subject = db.get(Subject, id)
+    if subject is None:
+        raise HTTPException(status_code=404, detail="Subject not found")
+
+    # Study sessions and assignments keep the subject's name as text, so they don't change
+    db.delete(subject)
+    db.commit()
+
+
+# ---------- Settings ----------
+
+# The settings table has one row with id 1. Until you save something there is no row yet
+@app.get("/settings", response_model=SettingsOut)
+def read_settings(db: Session = Depends(get_db)):
+    return db.get(Settings, 1) or Settings(id=1)
+
+
+@app.patch("/settings", response_model=SettingsOut)
+def update_settings(data: SettingsUpdate, db: Session = Depends(get_db)):
+    settings = db.get(Settings, 1)
+    if settings is None:
+        settings = Settings(id=1)
+        db.add(settings)
+
+    for field, value in data.model_dump(exclude_unset=True).items():
+        setattr(settings, field, value)
+
+    db.commit()
+    db.refresh(settings)
+    return settings
+
+
+# ---------- Daily targets ----------
+
+# One row with id 1, the same way as settings
+@app.get("/targets", response_model=TargetsOut)
+def read_targets(db: Session = Depends(get_db)):
+    return db.get(Targets, 1) or Targets(id=1)
+
+
+@app.patch("/targets", response_model=TargetsOut)
+def update_targets(data: TargetsUpdate, db: Session = Depends(get_db)):
+    targets = db.get(Targets, 1)
+    if targets is None:
+        targets = Targets(id=1)
+        db.add(targets)
+
+    for field, value in data.model_dump(exclude_unset=True).items():
+        setattr(targets, field, value)
+
+    db.commit()
+    db.refresh(targets)
+    return targets
+
+
+# ---------- Top 3 for the day ----------
+
+@app.get("/tasks", response_model=list[TaskOut])
+def list_tasks(db: Session = Depends(get_db)):
+    # The newest day first, and inside a day the order you typed them
+    return db.query(DailyTask).order_by(DailyTask.date.desc(), DailyTask.id).all()
+
+
+@app.post("/tasks", response_model=TaskOut, status_code=201)
+def create_task(data: TaskCreate, db: Session = Depends(get_db)):
+    # Only three a day, so you have to pick what matters
+    count = db.query(DailyTask).filter(DailyTask.date == data.date).count()
+    if count >= 3:
+        raise HTTPException(status_code=409, detail="You already have 3 for this day")
+
+    task = DailyTask(**data.model_dump())
+    db.add(task)
+    db.commit()
+    db.refresh(task)
+    return task
+
+
+@app.patch("/tasks/{id}", response_model=TaskOut)
+def update_task(id: int, data: TaskUpdate, db: Session = Depends(get_db)):
+    task = db.get(DailyTask, id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+
+    for field, value in data.model_dump(exclude_unset=True).items():
+        setattr(task, field, value)
+
+    db.commit()
+    db.refresh(task)
+    return task
+
+
+@app.delete("/tasks/{id}", status_code=204)
+def delete_task(id: int, db: Session = Depends(get_db)):
+    task = db.get(DailyTask, id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+
+    db.delete(task)
+    db.commit()
+
+
+# ---------- Movies and games ----------
+
+@app.get("/fun", response_model=list[FunItemOut])
+def list_fun_items(db: Session = Depends(get_db)):
+    return db.query(FunItem).order_by(FunItem.id).all()
+
+
+@app.post("/fun", response_model=FunItemOut, status_code=201)
+def create_fun_item(data: FunItemCreate, db: Session = Depends(get_db)):
+    same_title = db.query(FunItem).filter(
+        FunItem.kind == data.kind, func.lower(FunItem.title) == data.title.strip().lower()
+    ).first()
+    if same_title is not None:
+        raise HTTPException(status_code=409, detail=f"{same_title.title} is already on your list")
+
+    item = FunItem(**data.model_dump())
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@app.patch("/fun/{id}", response_model=FunItemOut)
+def update_fun_item(id: int, data: FunItemUpdate, db: Session = Depends(get_db)):
+    item = db.get(FunItem, id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Movie or game not found")
+
+    for field, value in data.model_dump(exclude_unset=True).items():
+        setattr(item, field, value)
+
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@app.delete("/fun/{id}", status_code=204)
+def delete_fun_item(id: int, db: Session = Depends(get_db)):
+    item = db.get(FunItem, id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Movie or game not found")
+
+    db.delete(item)
+    db.commit()
+
+
+# ---------- To-do list ----------
+
+@app.get("/todos", response_model=list[TodoOut])
+def list_todos(db: Session = Depends(get_db)):
+    # The oldest day first, and inside a day the order you typed them
+    return db.query(Todo).order_by(Todo.date, Todo.id).all()
+
+
+@app.post("/todos", response_model=TodoOut, status_code=201)
+def create_todo(data: TodoCreate, db: Session = Depends(get_db)):
+    todo = Todo(**data.model_dump(), created_at=datetime.now(timezone.utc))
+    db.add(todo)
+    db.commit()
+    db.refresh(todo)
+    return todo
+
+
+@app.patch("/todos/{id}", response_model=TodoOut)
+def update_todo(id: int, data: TodoUpdate, db: Session = Depends(get_db)):
+    todo = db.get(Todo, id)
+    if todo is None:
+        raise HTTPException(status_code=404, detail="To-do not found")
+
+    todo.done = data.done
+    db.commit()
+    db.refresh(todo)
+    return todo
+
+
+@app.delete("/todos/{id}", status_code=204)
+def delete_todo(id: int, db: Session = Depends(get_db)):
+    todo = db.get(Todo, id)
+    if todo is None:
+        raise HTTPException(status_code=404, detail="To-do not found")
+
+    db.delete(todo)
+    db.commit()
+
+
+# ---------- Gym, set by set ----------
+
+# All the sets of one exercise on one day. "squat" and "Squat" count as the same exercise
+def find_sets(db, workout_date, exercise):
+    return db.query(WorkoutSet).filter(
+        WorkoutSet.workout_date == workout_date,
+        func.lower(WorkoutSet.exercise) == exercise.lower(),
+    )
+
+
+@app.get("/workout-sets", response_model=list[WorkoutSetOut])
+def list_workout_sets(db: Session = Depends(get_db)):
+    # The newest day first, and inside a day the set you did last comes first
+    return db.query(WorkoutSet).order_by(WorkoutSet.workout_date.desc(), WorkoutSet.id.desc()).all()
+
+
+@app.post("/workout-sets", response_model=WorkoutSetOut, status_code=201)
+def create_workout_set(data: WorkoutSetCreate, db: Session = Depends(get_db)):
+    exercise = data.exercise.strip()
+    if not exercise:
+        raise HTTPException(status_code=422, detail="Pick an exercise first")
+
+    workout_set = WorkoutSet(
+        workout_date=data.workout_date,
+        exercise=exercise,
+        set_number=find_sets(db, data.workout_date, exercise).count() + 1,
+        reps=data.reps,
+        weight_kg=data.weight_kg,
+        created_at=datetime.now(timezone.utc),
+    )
+    db.add(workout_set)
+    db.commit()
+    db.refresh(workout_set)
+    return workout_set
+
+
+@app.delete("/workout-sets/{id}", status_code=204)
+def delete_workout_set(id: int, db: Session = Depends(get_db)):
+    workout_set = db.get(WorkoutSet, id)
+    if workout_set is None:
+        raise HTTPException(status_code=404, detail="Set not found")
+
+    # The sets after this one move up, so the numbers stay 1, 2, 3
+    later_sets = find_sets(db, workout_set.workout_date, workout_set.exercise).filter(
+        WorkoutSet.set_number > workout_set.set_number
+    )
+    for later_set in later_sets:
+        later_set.set_number -= 1
+
+    db.delete(workout_set)
     db.commit()

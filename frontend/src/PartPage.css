@@ -1,0 +1,533 @@
+.part-page {
+  position: fixed;
+  z-index: 5;
+  inset: 0;
+  overflow: hidden;
+  transition: --part 0.25s; /* the colour of the next part fades in */
+}
+
+.part-page[hidden] {
+  display: none;
+}
+
+/* While it jumps, clicks go through to nothing */
+.part-page[data-jumping] {
+  pointer-events: none;
+}
+
+.part-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--background);
+  will-change: opacity;
+}
+
+/* A very soft light behind the object. Stage.js moves it along */
+.part-glow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 110vmax;
+  height: 100vmax;
+  margin: -50vmax 0 0 -55vmax;
+  opacity: 0.5;
+  background: radial-gradient(closest-side, #222225, transparent);
+  will-change: transform;
+}
+
+/* ---------- The three slides ---------- */
+
+.track {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: auto hidden;
+  outline: none;
+  overscroll-behavior: none;
+  scroll-snap-type: x mandatory; /* always stops exactly on a slide */
+  scrollbar-width: none;
+}
+
+.track > section {
+  position: relative;
+  display: flex;
+  flex: 0 0 100%;
+  flex-direction: column;
+  height: 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+/* ---------- Slide 1: the big object and the words ---------- */
+
+.front {
+  padding: 18px var(--edge) 112px;
+}
+
+.front-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.front-slot {
+  position: absolute;
+  top: 8%;
+  right: 1vw;
+  width: min(48vw, 80dvh);
+  height: 76%;
+  pointer-events: none;
+}
+
+.words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(8px, 1.6dvh, 18px);
+}
+
+.words-label {
+  color: var(--dim);
+  font-size: 17px;
+}
+
+/* As big as fits: the more letters, the smaller they get */
+.words-big {
+  margin-left: -0.04em;
+  color: var(--part);
+  font-size: min(11vw, calc(78vw / var(--letters)), 26dvh);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  letter-spacing: -0.045em;
+  white-space: nowrap;
+}
+
+.words-big.has-tail {
+  padding-bottom: 0.1em;
+}
+
+.words-sentence {
+  max-width: 28em;
+  font-size: 17px;
+}
+
+.words-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+}
+
+.words-facts dd {
+  font-size: 20px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.words-facts dt {
+  color: var(--dim);
+  font-size: 13px;
+}
+
+.words-buttons {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.words-buttons .button {
+  flex: none;
+}
+
+.words-buttons .dim {
+  max-width: 28em;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* The words come in one after another. Stage.js says when, with data-motion */
+.words[data-motion="in"] > * {
+  animation: words-in 0.28s ease-out backwards;
+}
+
+.words[data-motion="in"] > :nth-child(2) { animation-delay: 0.02s; }
+.words[data-motion="in"] > :nth-child(3) { animation-delay: 0.04s; }
+.words[data-motion="in"] > :nth-child(4) { animation-delay: 0.06s; }
+.words[data-motion="in"] > :nth-child(5) { animation-delay: 0.08s; }
+
+@keyframes words-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--direction, 1) * 10px));
+  }
+}
+
+.words[data-motion="out"] > * {
+  opacity: 0;
+  transform: translateY(calc(var(--direction, 1) * -10px));
+  transition: opacity 0.14s, transform 0.14s ease-in;
+}
+
+.part-page[data-jumping] .words:not([data-motion="in"]) > * {
+  opacity: 0;
+}
+
+/* ---------- The big object. Stage.js puts it in the right place on every frame ---------- */
+
+.big-object {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  will-change: transform, opacity;
+}
+
+.big-object .object3d {
+  position: absolute;
+  inset: 0;
+  touch-action: none; /* a finger on it only turns it */
+}
+
+.float {
+  position: absolute;
+  inset: 0;
+  animation: float 6s ease-in-out infinite;
+}
+
+@keyframes float {
+  50% { transform: translateY(-1.4%); }
+}
+
+/* ---------- Slides 2 and 3: the dashboards ---------- */
+
+/* On a wide screen the cards stop growing at 1320px. This keeps the header in line with them */
+.dashboard {
+  --side: max(var(--edge), calc(50vw - 660px));
+}
+
+.dashboard-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 16px;
+  padding: 12px var(--side);
+}
+
+.complete .dashboard-head {
+  padding-top: 24px;
+  padding-bottom: 16px;
+}
+
+/* The object comes to stand here */
+.corner-slot {
+  flex: none;
+  width: 104px;
+  height: 104px;
+}
+
+.dashboard-head h2 {
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.dashboard-head p {
+  color: var(--dim);
+}
+
+.dashboard-buttons {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.dashboard-body {
+  flex: 1;
+  position: relative;
+  overflow-y: auto;
+  padding: 8px var(--side) 128px;
+  scrollbar-color: #ffffff33 transparent;
+  scrollbar-width: thin;
+}
+
+/* Going to another part: the new cards fade in while the old ones fade out on the same place.
+   Stage.js says how far the old ones were scrolled, so they don't jump up first */
+.dashboard-body > .cards {
+  transition: opacity 0.25s ease, display 0.25s allow-discrete;
+}
+
+@starting-style {
+  .dashboard-body > .cards {
+    opacity: 0;
+  }
+}
+
+.dashboard-body > .cards[hidden] {
+  position: absolute;
+  top: calc(8px - var(--scrolled, 0px));
+  right: var(--side);
+  left: var(--side);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fade-in {
+  animation: fade-in 0.25s ease;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+
+/* This page is about every part, so it has no colour of its own */
+.complete {
+  --part: var(--ink);
+}
+
+/* ---------- The tiles on the complete dashboard ---------- */
+
+.tiles {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: inherit;
+}
+
+.tile {
+  gap: 4px;
+  padding: 12px 16px 16px;
+  font-size: 13px;
+  line-height: 1.4;
+  transition: border-color 0.15s;
+  text-align: left;
+}
+
+.tile:hover {
+  border-color: #ffffff52;
+}
+
+.tile .object3d {
+  align-self: flex-end;
+  width: 88px;
+  height: 88px;
+  margin: 0 -8px 8px 0;
+}
+
+.tile b {
+  font-size: 22px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+@media (max-width: 1180px) {
+  .tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* ---------- Tall or narrow windows: the object goes above the words ---------- */
+
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  .front-slot {
+    top: 76px;
+    right: auto;
+    left: 12%;
+    width: 76%;
+    height: clamp(150px, 85dvh - 400px, 42dvh);
+  }
+
+  .words {
+    justify-content: flex-end;
+  }
+
+  .words-big {
+    font-size: min(21vw, calc(140vw / var(--letters)), 13dvh);
+  }
+
+  .words-buttons .dim {
+    display: none;
+  }
+}
+
+@media (min-width: 761px) and (min-aspect-ratio: 1001/1000) {
+  /* The ball is round, so it needs a bit less room to look just as big */
+  .part-page[data-shown="football"] .front-slot {
+    top: 11%;
+    right: 0;
+    height: 68%;
+  }
+}
+
+/* ---------- Phones ---------- */
+
+@media (max-width: 640px) {
+  .front {
+    padding: 16px 18px 106px;
+  }
+
+  .front .round-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  .front-slot {
+    top: 64px;
+    left: 5%;
+    width: 90%;
+    height: clamp(190px, calc(100dvh - 506px), 41dvh);
+  }
+
+  .words {
+    gap: 10px;
+  }
+
+  .words-label {
+    font-size: 15px;
+  }
+
+  .words-sentence {
+    font-size: 16px;
+    line-height: 1.4;
+    text-wrap: pretty;
+  }
+
+  .words-facts {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 14px;
+    margin-top: 4px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+
+  .words-facts:empty {
+    display: none;
+  }
+
+  .words-facts dd {
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+
+  .words-facts dt {
+    line-height: 1.3;
+  }
+
+  .words-buttons .button {
+    width: 100%;
+    min-height: 48px;
+    font-size: 16px;
+  }
+
+  /* One small line: back, object, name, complete dashboard. The text goes under it */
+  .dashboard-head {
+    display: grid;
+    grid-template-columns: 44px auto minmax(0, 1fr) auto;
+    gap: 4px 8px;
+    padding: 12px 16px 10px;
+  }
+
+  .dashboard-head > div:not(.corner-slot) {
+    display: contents;
+  }
+
+  .corner-slot {
+    grid-area: 1 / 2;
+    width: 64px;
+    height: 64px;
+  }
+
+  .dashboard-head h2 {
+    grid-area: 1 / 3;
+    font-size: 22px;
+  }
+
+  .dashboard-head p {
+    grid-area: 2 / 1 / auto / -1;
+    font-size: 13px;
+  }
+
+  .dashboard-head .round-button {
+    grid-area: 1 / 1;
+    width: 44px;
+    height: 44px;
+  }
+
+  .dashboard-head .round-button.up {
+    grid-area: 1 / 4;
+  }
+
+  .dashboard-head .quiet-button {
+    grid-area: 1 / 4;
+    width: 88px;
+    padding: 0 8px;
+    font-size: 13px;
+    line-height: 1.15;
+  }
+
+  .complete .dashboard-head {
+    padding-top: 12px;
+    padding-bottom: 10px;
+  }
+
+  .complete .dashboard-head h2 {
+    grid-area: 1 / 2 / auto / 4;
+    align-self: center;
+  }
+
+  .dashboard-body {
+    padding: 8px 16px 116px;
+  }
+
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tile:last-child {
+    grid-column: 1 / -1;
+  }
+
+}
+
+/* ---------- A phone lying on its side has very little height ---------- */
+
+@media (max-height: 500px) and (min-aspect-ratio: 1/1) {
+  .front {
+    padding: 12px var(--edge) 78px;
+  }
+
+  .front-slot {
+    top: 6%;
+    height: 72%;
+  }
+
+  .words {
+    gap: 6px;
+  }
+
+  .words-label,
+  .words-sentence {
+    font-size: 16px;
+  }
+
+  .words-big {
+    font-size: min(10vw, calc(70vw / var(--letters)), 24dvh);
+  }
+
+  .words-facts,
+  .words-buttons .dim {
+    display: none;
+  }
+
+  .corner-slot {
+    width: 76px;
+    height: 76px;
+  }
+}

@@ -1,80 +1,139 @@
-// Shared by Football.jsx, Food.jsx and Sleep.jsx, so the same code isn't written 3 times
-import { useCallback, useEffect, useState } from "react";
+// Loads a list from the backend, and can add to it, change it or remove from it.
+//
+// Every list is kept once, in "lists" below, and shared by the whole app. So when you log a meal
+// on the Food page, the number on the home page changes too
 
-// Today's date like "2026-12-28", which is the format a date box needs
-export function getToday() {
-  return new Date().toLocaleDateString("en-CA");
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { showToast } from "./toast.js";
+
+const lists = new Map(); // from a url to its list
+
+function getList(url) {
+  if (!lists.has(url)) {
+    lists.set(url, {
+      data: { items: [], loading: true, failed: false },
+      listeners: new Set(), // the components that show this list
+      started: false,
+      requests: 0,
+    });
+  }
+  return lists.get(url);
 }
 
-// Turns "2026-12-28" into a friendlier date like "Mon, 28 Dec 2026"
-export function formatDate(date) {
-  return new Date(date + "T00:00").toLocaleDateString("en-GB", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+// Calls "listener" when the list changes. Gives back a function that stops it
+function listenTo(url, listener) {
+  const { listeners } = getList(url);
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }
 
-// A custom hook: it loads a list from the backend, and can add to it or delete from it
+function changeList(list, changes) {
+  list.data = { ...list.data, ...changes }; // a new object, so React sees that it changed
+  list.listeners.forEach((listener) => listener());
+}
+
+// GET: load the list again and show it everywhere
+export async function reload(url) {
+  const list = getList(url);
+  const number = ++list.requests;
+  let changes;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("Request failed");
+    changes = { items: await res.json(), loading: false, failed: false };
+  } catch {
+    changes = { loading: false, failed: true };
+  }
+  // After two quick clicks, the first answer can arrive last. It is old by then, so ignore it
+  if (number === list.requests) changeList(list, changes);
+}
+
+// Many components can show the same list, but only the first one has to load it
+function loadOnce(url) {
+  const list = getList(url);
+  if (list.started) return;
+  list.started = true;
+  reload(url);
+}
+
+// Load everything again, for example after you started the backend
+export function reloadAll() {
+  return Promise.all([...lists.keys()].map(reload));
+}
+
 export function useLog(url) {
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const list = getList(url);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [saveError, setSaveError] = useState("");
 
-  // GET: load the list. useCallback keeps this the same function between redraws,
-  // so the useEffect below only runs once
-  const load = useCallback(() => {
-    return fetch(url)
-      .then((res) => {
-        if (!res.ok) throw new Error("Request failed");
-        return res.json();
-      })
-      .then((data) => {
-        setItems(data);
-        setError("");
-      })
-      .catch(() => setError("Could not load the list. Is the backend running?"))
-      .finally(() => setLoading(false));
-  }, [url]);
+  // React's own hook for data that lives outside a component.
+  // The first function says how to listen for changes, the second gives the data
+  const { items, loading, failed } = useSyncExternalStore(
+    (listener) => listenTo(url, listener),
+    () => list.data
+  );
 
-  // Load the list once, when the page opens
-  useEffect(() => {
-    load();
-  }, [load]);
+  // Load the list when the component appears on the page
+  useEffect(() => loadOnce(url), [url]);
 
-  // POST: add one. Gives back true if it worked, so the form knows it can be emptied
-  async function addItem(item) {
+  // Send a change to the backend, then load the fresh list.
+  // Gives back the backend's answer if it worked, and false if it didn't.
+  // That way a form knows if it can be emptied
+  async function send(method, path, body) {
     setSaving(true);
+    setSaveError("");
     try {
-      const res = await fetch(url, {
-        method: "POST",
+      const res = await fetch(url + path, {
+        method: method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(item),
+        body: body ? JSON.stringify(body) : undefined,
       });
-      if (!res.ok) throw new Error("Request failed");
-      await load();
-      return true;
+      await reload(url);
+      if (method === "DELETE" && (res.ok || res.status === 404)) return true; // 404: already gone
+      const answer = await res.json();
+      if (res.ok) return answer;
+
+      // The backend explains what went wrong, for example "DBMS is already in your subjects"
+      const { detail } = answer;
+      setSaveError(typeof detail === "string" ? detail : "Please check what you typed.");
+      return false;
     } catch {
-      setError("Could not save that. Please try again.");
+      setSaveError("Could not save that. Is the backend running?");
       return false;
     } finally {
       setSaving(false);
     }
   }
 
-  // DELETE: remove one
-  async function deleteItem(id) {
-    try {
-      const res = await fetch(`${url}/${id}`, { method: "DELETE" });
-      // 404 means it is already gone, so loading the list again is enough
-      if (!res.ok && res.status !== 404) throw new Error("Request failed");
-      await load();
-    } catch {
-      setError("Could not delete that. Please try again.");
-    }
+  // Remove one, and offer to put it back. The backend gives it a new id, but nothing else changes
+  async function removeItem(item, name) {
+    const removed = await send("DELETE", `/${item.id}`);
+    if (removed) showToast(`Removed ${name}`, () => send("POST", "", item));
   }
 
-  return { items, loading, saving, error, addItem, deleteItem };
+  return {
+    items,
+    loading,
+    saving,
+    error: saveError || (failed ? "Could not load this list. Is the backend running?" : ""),
+    send,
+    addItem: (item) => send("POST", "", item),
+    updateItem: (id, changes) => send("PATCH", `/${id}`, changes),
+    removeItem,
+  };
+}
+
+// "loading" until every one of these lists is here, "offline" if one of them can't be loaded
+export function useStatus(urls) {
+  return useSyncExternalStore(
+    (listener) => {
+      const stops = urls.map((url) => listenTo(url, listener));
+      return () => stops.forEach((stop) => stop());
+    },
+    () => {
+      const all = urls.map((url) => getList(url).data);
+      if (all.some((data) => data.failed)) return "offline";
+      return all.some((data) => data.loading) ? "loading" : "ready";
+    }
+  );
 }

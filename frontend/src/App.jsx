@@ -1,33 +1,145 @@
-import { useEffect, useState } from "react";
-import Assignments from "./Assignments.jsx";
-import FocusTimer from "./FocusTimer.jsx";
-import Food from "./Food.jsx";
-import Football from "./Football.jsx";
-import Gym from "./Gym.jsx";
-import News from "./News.jsx";
-import Sleep from "./Sleep.jsx";
+import { useEffect, useRef, useState } from "react";
+import { API } from "./api.js";
+import Dock from "./Dock.jsx";
+import { joinWorkouts } from "./gymSets.js";
+import Home from "./Home.jsx";
+import { preload } from "./object3d/preload.js";
+import PartPage from "./PartPage.jsx";
+import { getPart } from "./parts.js";
+import { getShirt, printShirt } from "./shirt.js";
+import { summarise } from "./summary.js";
+import Toast from "./Toast.jsx";
+import { reloadAll, useLog, useStatus } from "./useLog.js";
+import { useTargets } from "./useTargets.js";
+
+// The addresses of all the lists below
+const ALL_LISTS = [
+  "assignments", "study-sessions", "subjects", "workouts", "workout-sets", "football", "meals", "sleep", "tasks", "fun", "targets",
+].map((name) => `${API}/${name}`);
+
+// The address bar remembers which part is open: "/#gym" is Gym, and without a # you are home.
+// So a refresh keeps your place, and the browser's Back button works
+const readAddress = () => getPart(window.location.hash.slice(1));
+
+// The time now. It changes every minute, or every second while a focus timer runs
+function useNow(everySecond) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const time = new Date();
+      // Giving back the old time means "nothing changed", and then React doesn't redraw
+      setNow((old) => (everySecond || time.getMinutes() !== old.getMinutes() ? time : old));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [everySecond]);
+  return now;
+}
+
+// Every list the home page needs. Each one comes from the backend once and is shared by the whole app
+function useLists() {
+  return {
+    assignments: useLog(`${API}/assignments`).items,
+    sessions: useLog(`${API}/study-sessions`).items,
+    subjects: useLog(`${API}/subjects`).items,
+    // The older workouts and the new sets, in one list
+    workouts: joinWorkouts(useLog(`${API}/workouts`).items, useLog(`${API}/workout-sets`).items),
+    football: useLog(`${API}/football`).items,
+    meals: useLog(`${API}/meals`).items,
+    sleep: useLog(`${API}/sleep`).items,
+    tasks: useLog(`${API}/tasks`).items,
+    fun: useLog(`${API}/fun`).items,
+    targets: useTargets().targets,
+  };
+}
 
 function App() {
-  const [status, setStatus] = useState("checking...");
+  const [part, setPart] = useState(readAddress);
+  const homeRef = useRef(null);
+  const stageRef = useRef(null); // moves the big object (object3d/Stage.js)
+  const startRef = useRef(null); // what was clicked, so the jump can start there
+  const goingBackRef = useRef(false); // true for a moment, while the browser goes back
 
+  const lists = useLists();
+  const isFocusing = lists.sessions.some((session) => !session.ended_at);
+  const now = useNow(isFocusing);
+  const status = useStatus(ALL_LISTS);
+  const words = summarise(lists, now, status);
+
+  // The Back and Forward buttons of the browser
   useEffect(() => {
-    fetch("http://127.0.0.1:8001/db-check")
-      .then((res) => res.json())
-      .then((data) => setStatus(data.database))
-      .catch(() => setStatus("not connected"));
+    const update = () => {
+      goingBackRef.current = false;
+      setPart(readAddress());
+    };
+    window.addEventListener("popstate", update);
+    return () => window.removeEventListener("popstate", update);
   }, []);
 
+  // Print the name on the shirt, and load the other objects while nothing else is happening
+  useEffect(() => {
+    const print = () => printShirt(getShirt());
+    print();
+    document.fonts.load('900 40px "Big Shoulders Display"').then(print); // again, in the right letters
+    preload(["book", "clock", "dumbbell", "ball", "bowl", "lamp", "controller"]);
+  }, []);
+
+  // While the backend is off, try again every 5 seconds. So you can start it later, and the page wakes up
+  useEffect(() => {
+    if (status !== "offline") return;
+    const timer = setInterval(reloadAll, 5000);
+    return () => clearInterval(timer);
+  }, [status]);
+
+  // start is { button, view }: what was clicked, and which slide to open. Both can be left out
+  function openPart(next, start) {
+    if (next === part) {
+      stageRef.current.slide(start?.view ?? 0); // it is open already, so only slide
+      return;
+    }
+    startRef.current = start ?? null;
+    // From the home page this is a new step, so Back brings you home.
+    // Between two parts it replaces the step, so Back doesn't go through all of them
+    if (part) window.history.replaceState(window.history.state, "", `#${next.id}`);
+    else window.history.pushState({ cameFromHome: true }, "", `#${next.id}`);
+    setPart(next);
+  }
+
+  function goHome() {
+    if (goingBackRef.current) return; // pressing Escape twice must not go back twice
+    if (window.history.state?.cameFromHome) {
+      goingBackRef.current = true;
+      window.history.back(); // the same as the Back button
+    } else {
+      window.history.replaceState(null, "", window.location.pathname);
+      setPart(null);
+    }
+  }
+
   return (
-    <>
-      <h1>Backend: {status}</h1>
-      <FocusTimer />
-      <Assignments />
-      <Gym />
-      <Football />
-      <Food />
-      <Sleep />
-      <News />
-    </>
+    <div className="app">
+      <Home ref={homeRef} now={now} words={words} lists={lists} onOpen={openPart} />
+      <PartPage
+        part={part}
+        startRef={startRef}
+        homeRef={homeRef}
+        stageRef={stageRef}
+        now={now}
+        words={words}
+        lists={lists}
+        onOpen={openPart}
+        onHome={goHome}
+      />
+      <Dock part={part} onPick={openPart} />
+
+      <Toast />
+
+      {status === "offline" && (
+        <div className="offline" role="alert">
+          <span>Can't reach the backend, so nothing can be loaded or saved. Start it and this page wakes up by itself.</span>
+          <button type="button" className="button" onClick={reloadAll}>Try now</button>
+        </div>
+      )}
+    </div>
   );
 }
 

@@ -84,3 +84,73 @@ class SleepLog(Base):
     hours = Column(Float, nullable=False)  # worked out by the backend
     quality = Column(Integer, nullable=False)  # 1 (bad) to 5 (great)
     notes = Column(String)
+
+
+class Subject(Base):
+    __tablename__ = "subjects"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String, unique=True, nullable=False)
+    exam_date = Column(Date)  # empty if there is no exam
+
+
+class Settings(Base):
+    __tablename__ = "settings"
+
+    id = Column(Integer, primary_key=True)  # there is only ever one row, with id 1
+    weight_kg = Column(Float)
+
+
+class Targets(Base):
+    __tablename__ = "targets"
+
+    id = Column(Integer, primary_key=True)  # one row, like settings
+    study_minutes = Column(Integer)
+    protein_g = Column(Integer)
+    calories = Column(Integer)
+    sleep_hours = Column(Float)
+
+
+class DailyTask(Base):
+    __tablename__ = "daily_tasks"
+
+    id = Column(Integer, primary_key=True)
+    date = Column(Date, nullable=False)  # the day this task is for
+    title = Column(String, nullable=False)
+    done = Column(Boolean, nullable=False, default=False)
+
+
+class FunItem(Base):
+    __tablename__ = "fun_items"
+
+    id = Column(Integer, primary_key=True)
+    title = Column(String, nullable=False)
+    kind = Column(String, nullable=False)  # "movie" or "game"
+    status = Column(String, nullable=False, default="want")  # "want", "playing" or "done"
+    minutes = Column(Integer, nullable=False)  # how long the movie is, or how long you play in one go
+    mood = Column(String)  # for example "funny" or "mind-bending"
+    rating = Column(Integer)  # 1 to 5 stars, once you have finished it
+    progress = Column(Integer, nullable=False, default=0)  # for games: 0 to 100 percent
+
+
+class Todo(Base):
+    __tablename__ = "todos"
+
+    id = Column(Integer, primary_key=True)
+    text = Column(String, nullable=False)
+    done = Column(Boolean, nullable=False, default=False)
+    date = Column(Date, nullable=False)  # the day you want to do it
+    created_at = Column(DateTime(timezone=True), nullable=False)
+
+
+# One row for each set you do. The older "workouts" table has one row for a whole exercise
+class WorkoutSet(Base):
+    __tablename__ = "workout_sets"
+
+    id = Column(Integer, primary_key=True)
+    workout_date = Column(Date, nullable=False)
+    exercise = Column(String, nullable=False)
+    set_number = Column(Integer, nullable=False)  # 1, 2, 3... counted by the backend
+    reps = Column(Integer, nullable=False)
+    weight_kg = Column(Float)  # empty means no weight used
+    created_at = Column(DateTime(timezone=True), nullable=False)

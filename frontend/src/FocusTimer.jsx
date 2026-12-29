@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { API } from "./api.js";
+import { formatMinutes, formatTimer } from "./dates.js";
+import { getPart } from "./parts.js";
+import { useLog } from "./useLog.js";
 import "./FocusTimer.css";
-
-const API_URL = "http://127.0.0.1:8001/study-sessions";
 
 // The playful messages. Add your own here!
 const NUDGES = [
@@ -35,22 +37,11 @@ function showNudge() {
   }
 }
 
-// Turns a number of seconds into "00:25:09" (hours:minutes:seconds)
-function formatTime(totalSeconds) {
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  return [hours, minutes, seconds].map((n) => String(n).padStart(2, "0")).join(":");
-}
-
-function FocusTimer() {
+function FocusTimer({ subjects }) {
   // All study sessions from the backend, newest first
-  const [sessions, setSessions] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false); // true while Start or Stop is being saved
+  const { items: sessions, loading, saving, error, send } = useLog(`${API}/study-sessions`);
 
-  // What is typed in the form
+  // What is chosen and typed in the form
   const [subject, setSubject] = useState("");
   const [topic, setTopic] = useState("");
   const [plannedMinutes, setPlannedMinutes] = useState("");
@@ -65,34 +56,22 @@ function FocusTimer() {
   // The current time in milliseconds. It changes every second while a session runs
   const [now, setNow] = useState(() => Date.now());
 
+  // Until you choose one, the first subject is chosen. That is the one with the soonest exam
+  const chosen = subjects.some((s) => s.name === subject) ? subject : subjects[0]?.name;
+
   // A session with no ended_at is still running
   const running = sessions.find((session) => !session.ended_at);
-  const recent = sessions.filter((session) => session.ended_at).slice(0, 5);
+  const recent = sessions.filter((session) => session.ended_at).slice(0, 3);
 
   // Time passed = now - start time. Math.max stops it going below zero
   const elapsedSeconds = running
     ? Math.max(0, Math.floor((now - new Date(running.started_at).getTime()) / 1000))
     : 0;
 
-  // GET: load all sessions
-  function loadSessions() {
-    return fetch(API_URL)
-      .then((res) => {
-        if (!res.ok) throw new Error("Request failed");
-        return res.json();
-      })
-      .then((data) => {
-        setSessions(data);
-        setError("");
-      })
-      .catch(() => setError("Could not load study sessions. Is the backend running?"))
-      .finally(() => setLoading(false));
-  }
-
-  // Load once when the page opens. A session that is still running carries on
-  useEffect(() => {
-    loadSessions();
-  }, []);
+  // How much of the planned time is done, from 0 to 1. Without a plan it stays 0
+  const progress = running?.planned_minutes
+    ? Math.min(1, elapsedSeconds / (running.planned_minutes * 60))
+    : 0;
 
   // The live timer: while a session runs, update "now" every second
   const isRunning = Boolean(running);
@@ -117,8 +96,8 @@ function FocusTimer() {
     if (!canOpenMiniWindow) return null;
     try {
       const mini = await window.documentPictureInPicture.requestWindow({
-        width: 300,
-        height: 180,
+        width: 240,
+        height: 300,
       });
       // The new window starts empty, so copy this page's CSS into it
       document.querySelectorAll('style, link[rel="stylesheet"]').forEach((node) => {
@@ -155,34 +134,10 @@ function FocusTimer() {
     };
   }, [isRunning]);
 
-  // Send Start or Stop to the backend, then load the fresh list.
-  // Gives back true if it worked and false if it didn't
-  async function sendChange(url, method, body) {
-    setBusy(true);
-    try {
-      const res = await fetch(url, {
-        method: method,
-        headers: { "Content-Type": "application/json" },
-        body: body ? JSON.stringify(body) : undefined,
-      });
-      // 404 (session not found) and 409 (already running or already ended) mean
-      // this page is out of date. Loading the list again fixes that
-      const outOfDate = res.status === 404 || res.status === 409;
-      if (!res.ok && !outOfDate) throw new Error("Request failed");
-      await loadSessions();
-      return res.ok;
-    } catch {
-      setError("Could not save that. Please try again.");
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }
-
   // POST: start a session
   async function handleStart(event) {
     event.preventDefault(); // stop the browser from reloading the page
-    if (!subject.trim()) return;
+    if (!chosen) return;
 
     // Ask for permission. The browser only shows the question the first time.
     // There is no "await", so the timer starts without waiting for your answer
@@ -191,14 +146,14 @@ function FocusTimer() {
     // Open the mini window now, while the browser still counts this as your click
     const miniPromise = openMiniWindow();
 
-    const saved = await sendChange(`${API_URL}/start`, "POST", {
-      subject: subject.trim(),
+    setNow(Date.now());
+    const saved = await send("POST", "/start", {
+      subject: chosen,
       topic: topic.trim() || null,
       planned_minutes: plannedMinutes ? Number(plannedMinutes) : null,
     });
 
     if (saved) {
-      setSubject("");
       setTopic("");
       setPlannedMinutes("");
     } else {
@@ -210,91 +165,102 @@ function FocusTimer() {
 
   // PATCH: end the running session
   function handleStop() {
-    sendChange(`${API_URL}/${running.id}/end`, "PATCH");
+    send("PATCH", `/${running.id}/end`);
   }
 
   return (
-    <section className="focus-timer">
-      <h2>Focus Timer</h2>
-
-      {error && <p className="focus-error" role="alert">{error}</p>}
-      {loading && <p>Loading...</p>}
+    <section className="card two-thirds focus">
+      <h3>{running ? `Focusing on ${running.subject}` : "Focus timer"}</h3>
+      <p className="focus-clock" role="timer">{formatTimer(elapsedSeconds)}</p>
 
       {/* No session running: show the form */}
-      {!loading && !running && (
-        <form className="focus-form" onSubmit={handleStart}>
-          <label>
-            Subject
-            <input value={subject} onChange={(e) => setSubject(e.target.value)} required />
-          </label>
-          <label>
-            Topic
+      {!running && subjects.length > 0 && (
+        <form className="form" onSubmit={handleStart}>
+          <fieldset className="chips">
+            <legend className="sr-only">Subject</legend>
+            {subjects.map(({ id, name }) => (
+              <button
+                key={id}
+                type="button"
+                className="chip"
+                aria-pressed={name === chosen}
+                onClick={() => setSubject(name)}
+              >
+                {name}
+              </button>
+            ))}
+          </fieldset>
+          <label className="wide">
+            Topic, optional
             <input value={topic} onChange={(e) => setTopic(e.target.value)} />
           </label>
-          <label>
-            Planned minutes
+          <label className="medium">
+            Planned minutes, optional
             <input
-              type="number"
-              min="1"
-              max="600"
-              value={plannedMinutes}
-              onChange={(e) => setPlannedMinutes(e.target.value)}
+              type="number" min="1" max="600"
+              value={plannedMinutes} onChange={(e) => setPlannedMinutes(e.target.value)}
             />
           </label>
-          <button type="submit" disabled={busy}>Start</button>
+          <button type="submit" className="button main" disabled={saving}>Start</button>
         </form>
       )}
+      {!running && !loading && subjects.length === 0 && (
+        <p>Add a subject below, then you can start the timer.</p>
+      )}
 
-      {/* A session is running: show the live timer */}
+      {/* A session is running: show what it is about, and the buttons */}
       {running && (
         <div className="focus-running">
-          <div className="focus-info">
-            <h3>{running.subject}</h3>
-            {running.topic && <p>{running.topic}</p>}
-            {running.planned_minutes && <p>Planned: {running.planned_minutes} min</p>}
+          <p>
+            {running.topic && `${running.topic}. `}
+            {running.planned_minutes && `You planned ${formatMinutes(running.planned_minutes)}.`}
+          </p>
+          <div className="buttons">
+            <button type="button" className="button main" onClick={handleStop} disabled={saving}>Stop and save</button>
+            {canOpenMiniWindow && !miniWindow && (
+              <button type="button" className="quiet-button" onClick={openMiniWindow}>Mini window</button>
+            )}
           </div>
-          <p className="focus-clock">{formatTime(elapsedSeconds)}</p>
-          {canOpenMiniWindow && !miniWindow && (
-            <button type="button" onClick={openMiniWindow}>Mini window</button>
-          )}
-          <button type="button" onClick={handleStop} disabled={busy}>Stop</button>
         </div>
       )}
+      {error && <p className="error" role="alert">{error}</p>}
 
       {/* createPortal draws this inside the mini window instead of on this page */}
       {running && miniWindow && createPortal(
-        <div className="focus-mini">
-          <p className="focus-mini-subject">{running.subject}</p>
-          <p className="focus-clock">{formatTime(elapsedSeconds)}</p>
-          <p className="focus-mini-nudge">{miniNudge}</p>
+        <div className="focus-mini" style={{ "--part": getPart("study").color }}>
+          <div className="focus-mini-card">
+            <div className="focus-mini-timer">
+              {/* pathLength="1" makes the whole circle count as 1, so the dash is just the progress */}
+              <svg viewBox="0 0 120 120" aria-hidden="true">
+                <circle cx="60" cy="60" r="55" />
+                {progress > 0 && (
+                  <circle className="done" cx="60" cy="60" r="55" pathLength="1" strokeDasharray={`${progress} 1`} />
+                )}
+              </svg>
+              <p className="focus-clock">{formatTimer(elapsedSeconds)}</p>
+            </div>
+            <div className="focus-mini-words">
+              <p className="focus-mini-subject">{running.subject}</p>
+              {/* If Stop could not save, say so here, because the page may be hidden */}
+              {error
+                ? <p className="focus-mini-nudge error" role="alert">{error}</p>
+                : <p className="focus-mini-nudge">{miniNudge}</p>}
+              {/* The same as "Stop and save" on the page. The window closes once the session has ended */}
+              <button type="button" className="button main" onClick={handleStop} disabled={saving}>Stop</button>
+            </div>
+          </div>
         </div>,
         miniWindow.document.body
       )}
 
       {running && permission === "denied" && (
-        <p className="focus-hint">
-          Notifications are off, so you won't get a nudge when you leave this tab.
-        </p>
+        <p className="small">Notifications are off, so you won't get a nudge when you leave this tab.</p>
       )}
 
       {recent.length > 0 && (
-        <>
-          <h3 className="focus-recent-title">Recent sessions</h3>
-          <ul className="focus-recent">
-            {recent.map((session) => (
-              <li key={session.id}>
-                <span>
-                  {session.subject}
-                  {session.topic && ` - ${session.topic}`}
-                </span>
-                <span className="focus-minutes">
-                  {session.actual_minutes} min
-                  {session.planned_minutes && ` (planned ${session.planned_minutes})`}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </>
+        <p className="small focus-recent">
+          Before this: {recent.map((s) => `${s.subject} ${formatMinutes(s.actual_minutes)}`).join(", ")}
+        </p>
       )}
     </section>
   );
