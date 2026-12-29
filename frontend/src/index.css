@@ -1,7 +1,7 @@
 /* The look of the whole app: colours, letters, buttons, forms and cards.
    Change something here and it changes everywhere */
 
-/* This tells the browser that --part is a colour, so it can fade from one colour to the next */
+/* The colour of a part. Where nothing sets it, like on the home page, it is this light grey */
 @property --part {
   syntax: "<color>";
   inherits: true;
@@ -485,6 +485,17 @@ input::-webkit-inner-spin-button {
 
 .full {
   grid-column: 1 / -1;
+}
+
+/* The tip from pAI at the top of a page */
+.tip {
+  flex-direction: row;
+  align-items: center;
+  padding-block: 12px;
+}
+
+.tip p {
+  flex: 1;
 }
 
 .card-head {

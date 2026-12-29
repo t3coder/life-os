@@ -1,19 +1,19 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { askAssistant, undoItem, writeDown } from "./assistant.js";
+import PaiName from "./PaiName.jsx";
 import MicrophonePicker from "./MicrophonePicker.jsx";
 import { getPreference, setPreference, usePreference } from "./preferences.js";
 import { startRecording } from "./recorder.js";
 import { speak, stopSpeaking } from "./speech.js";
-import "./Assistant.css";
 
 const EXAMPLES = ["I ate 100g rice", "Did 3 sets of 10 push ups", "What should I do now?"];
 const TIME_TO_FIX = 1500; // your spoken words stand in the box this long before they are sent
 const NOT_CLEAR = "I didn't catch that, say it again.";
 
-// The round AI button on every page, and the chat that it opens.
+// The round AI button on every page, and the chat that it opens. AssistantButton.jsx loads this at the first click.
 // color is the colour of the part that is open, or undefined on the home page
 function Assistant({ color }) {
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(true);
 
   // The chat stays here while you go to other pages. A refresh empties it.
   // One message is { role, text, added }. role is "user" or "assistant", the same words that Groq uses
@@ -29,7 +29,7 @@ function Assistant({ color }) {
   const buttonRef = useRef(null);
   const inputRef = useRef(null);
   const endRef = useRef(null);
-  const isOpenRef = useRef(false); // the same as isOpen, for code that runs a few seconds later
+  const isOpenRef = useRef(true); // the same as isOpen, for code that runs a few seconds later
   const recordingRef = useRef(null); // the recording that is busy now
   const sendTimerRef = useRef(null); // sends the text that you said, after TIME_TO_FIX
   const isSpokenRef = useRef(false); // true if the text in the box came from the mic
@@ -182,18 +182,18 @@ function Assistant({ color }) {
         ref={buttonRef}
         type="button"
         className="assistant-button"
-        aria-label="AI chat"
+        aria-label="Ask pAI"
         aria-expanded={isOpen}
         onClick={open}
       >
-        AI
+        <PaiName />
       </button>
 
       {isOpen && (
         // The arrow keys move between the parts of the app, but not while you are in the chat
-        <section className="assistant-panel" aria-label="AI chat" onKeyDown={(event) => event.stopPropagation()}>
+        <section className="assistant-panel" aria-label="pAI" onKeyDown={(event) => event.stopPropagation()}>
           <header className="card-head">
-            <h3>AI chat</h3>
+            <h3 aria-label="pAI"><PaiName /></h3>
             <button
               type="button"
               className="quiet-button icon-button"

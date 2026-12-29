@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { API } from "./api.js";
 import { formatTimer } from "./dates.js";
-import { describeSet, getExerciseNames, getLastSet, getSetsOf } from "./gymSets.js";
+import { describeSet, getLastSet, getSetsOf } from "./gymSets.js";
 import RemoveButton from "./RemoveButton.jsx";
 import { useLog } from "./useLog.js";
 import { useRestTimer } from "./useRestTimer.js";
@@ -17,14 +17,25 @@ function readWorkout() {
 }
 
 // Start a workout, pick an exercise, and log it set by set.
-// oldWorkouts is the older list, and all is that list together with the sets
-function Workout({ today, oldWorkouts, all }) {
-  const { items: sets, loading, saving, error, addItem, removeItem } = useLog(`${API}/workout-sets`);
+// oldWorkouts is the older list, and names is every exercise you ever did
+function Workout({ today, oldWorkouts, names }) {
+  const {
+    items: recentSets, older, about, showAll, loading, saving, error, addItem, removeItem,
+  } = useLog(`${API}/workout-sets`);
+  // The sets of the last weeks, and what you did the last time before that
+  const sets = [...recentSets, ...(about.last_sets ?? [])];
   const rest = useRestTimer();
 
   // { day, exercise } while you train, and null when you don't. exercise is null until you pick one
   const [workout, setWorkout] = useState(readWorkout);
   useEffect(() => localStorage.setItem("workout", JSON.stringify(workout)), [workout]);
+
+  // Is this a workout from long ago that you never finished? Then its sets are in the older ones
+  const needsOlder = Boolean(workout) && older > 0 && workout.day < recentSets.at(-1).workout_date;
+  const loadOlder = useEffectEvent(() => showAll());
+  useEffect(() => {
+    if (needsOlder) loadOlder();
+  }, [needsOlder]);
 
   // What is typed in the forms
   const [newExercise, setNewExercise] = useState("");
@@ -53,7 +64,6 @@ function Workout({ today, oldWorkouts, all }) {
   }
 
   const { day, exercise } = workout;
-  const names = getExerciseNames(all);
   const done = exercise ? getSetsOf(sets, exercise, day) : [];
   const nextNumber = done.length + 1;
   const sayLast = (setNumber) => {

@@ -1,28 +1,43 @@
-import { useEffect, useRef, useState } from "react";
-import Complete from "./Complete.jsx";
-import Food from "./Food.jsx";
-import Fun from "./Fun.jsx";
+import { lazy, memo, startTransition, Suspense, useEffect, useRef, useState } from "react";
 import GearButton from "./GearButton.jsx";
-import Gym from "./Gym.jsx";
 import { Stage } from "./object3d/Stage.js";
 import { PARTS } from "./parts.js";
-import Sleep from "./Sleep.jsx";
-import Sports from "./Sports.jsx";
-import Study from "./Study.jsx";
-import Today from "./Today.jsx";
+import { BigTitle } from "./Ticking.jsx";
+import TipCard from "./TipCard.jsx";
 import { useControls } from "./useControls.js";
 import "./PartPage.css";
 
-// What each dashboard is about, and the component that shows it
+// What each dashboard is about, the component that shows it, and which lists from App.jsx it uses.
+// The browser only gets the file of a dashboard when you open that part ("lazy")
 const DASHBOARDS = {
-  today: { title: "Tasks, targets and progress", Dashboard: Today },
-  study: { title: "Timer, exams and assignments", Dashboard: Study },
-  gym: { title: "Sets, reps and weights", Dashboard: Gym },
-  sports: { title: "Sessions, minutes and calories", Dashboard: Sports },
-  food: { title: "Protein and calories", Dashboard: Food },
-  sleep: { title: "Nights and averages", Dashboard: Sleep },
-  fun: { title: "Movies and games", Dashboard: Fun },
+  today: {
+    title: "Tasks, targets and progress",
+    Dashboard: lazy(() => import("./Today.jsx")),
+    uses: ["sessions", "workouts", "played", "meals", "sleep", "subjects", "targets"],
+  },
+  study: {
+    title: "Timer, exams and assignments",
+    Dashboard: lazy(() => import("./Study.jsx")),
+    uses: ["sessions", "subjects", "targets"],
+  },
+  gym: { title: "Sets, reps and weights", Dashboard: lazy(() => import("./Gym.jsx")), uses: ["workouts", "exercises"] },
+  sports: { title: "Sessions, minutes and calories", Dashboard: lazy(() => import("./Sports.jsx")), uses: [] },
+  food: { title: "Protein and calories", Dashboard: lazy(() => import("./Food.jsx")), uses: [] },
+  sleep: { title: "Nights and averages", Dashboard: lazy(() => import("./Sleep.jsx")), uses: [] },
+  fun: { title: "Movies and games", Dashboard: lazy(() => import("./Fun.jsx")), uses: [] },
 };
+const Complete = lazy(() => import("./Complete.jsx"));
+const Overview = memo(Complete);
+
+// One dashboard. The second function says when it can stay as it is: if nothing that it uses has changed
+const OneDashboard = memo(
+  function OneDashboard({ id, ...props }) {
+    const { Dashboard } = DASHBOARDS[id];
+    return <Dashboard {...props} />;
+  },
+  (before, after) => before.now === after.now && before.onOpen === after.onOpen && before.onSettings === after.onSettings
+    && DASHBOARDS[after.id].uses.every((name) => before.lists[name] === after.lists[name])
+);
 
 // The page of one part. It has three slides next to each other:
 //   1. the front: the big object and the most important number
@@ -35,10 +50,16 @@ const DASHBOARDS = {
 function PartPage({ part, isCovered, startRef, homeRef, stageRef, now, words, lists, onOpen, onHome, onSettings }) {
   const pageRef = useRef(null);
   const [shown, setShown] = useState(part ?? PARTS[0]);
+  const [opened, setOpened] = useState([]); // the parts you have opened since the page loaded
 
   // Stage.js moves the big object around. React creates it once and cleans it up
   useEffect(() => {
-    const stage = new Stage(homeRef.current, pageRef.current, setShown);
+    function show(next) {
+      setShown(next);
+      // "startTransition": this can wait a moment, because the object must keep flying smoothly
+      startTransition(() => setOpened((ids) => (ids.includes(next.id) ? ids : [...ids, next.id])));
+    }
+    const stage = new Stage(homeRef.current, pageRef.current, show);
     stageRef.current = stage;
     return () => stage.destroy();
   }, [homeRef, stageRef]);
@@ -51,8 +72,11 @@ function PartPage({ part, isCovered, startRef, homeRef, stageRef, now, words, li
 
   const { handleWheel, handleTouchStart, handleTouchEnd } = useControls({ part, isCovered, stageRef, onOpen, onHome });
 
-  const { label, big, sentence, facts } = words[shown.id];
-  const hasTail = /[gpqy/]/.test(big); // letters that hang below the line need more room
+  // While the focus timer runs, the Study dashboard is always there, because it sends the nudges
+  const isFocusing = lists.sessions.some((session) => !session.ended_at);
+  const isNeeded = (id) => opened.includes(id) || (id === "study" && isFocusing);
+
+  const { label, sentence, facts } = words[shown.id];
   const date = now.toLocaleDateString("en-GB", { day: "numeric", month: "long" });
   const slide = (number) => stageRef.current.slide(number);
 
@@ -61,7 +85,7 @@ function PartPage({ part, isCovered, startRef, homeRef, stageRef, now, words, li
       ref={pageRef}
       className="part-page"
       data-shown={shown.id}
-      style={{ "--part": (part ?? shown).color }} // on the way home it keeps its own colour
+      style={{ "--part": shown.color }}
       onWheel={handleWheel}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
@@ -80,9 +104,7 @@ function PartPage({ part, isCovered, startRef, homeRef, stageRef, now, words, li
           <div className="front-slot" />
           <div className="words">
             <p className="words-label">{label}</p>
-            <h2 className={hasTail ? "words-big has-tail" : "words-big"} style={{ "--letters": big.length }}>
-              {big}
-            </h2>
+            <BigTitle words={words[shown.id]} />
             <p className="words-sentence">{sentence}</p>
             <dl className="words-facts">
               {facts.map(([value, name]) => (
@@ -118,16 +140,17 @@ function PartPage({ part, isCovered, startRef, homeRef, stageRef, now, words, li
             </div>
           </header>
           <div className="dashboard-body">
-            {/* All the dashboards stay on the page and only one is visible. That way the focus timer
-                and what you typed in a form are still there when you come back */}
-            {PARTS.map(({ id }) => {
-              const { Dashboard } = DASHBOARDS[id];
-              return (
-                <div key={id} className="cards" hidden={id !== shown.id}>
-                  <Dashboard now={now} lists={lists} onOpen={onOpen} onSettings={onSettings} />
-                </div>
-              );
-            })}
+            {/* A dashboard that you opened stays on the page, and only one is visible. That way the focus
+                timer and what you typed in a form are still there when you come back */}
+            {PARTS.map(({ id, color }) => (
+              // Each one keeps its own colour, also while it fades out
+              <div key={id} className="cards" style={{ "--part": color }} hidden={id !== shown.id}>
+                {isNeeded(id) && <TipCard part={id} />}
+                <Suspense>
+                  {isNeeded(id) && <OneDashboard id={id} now={now} lists={lists} onOpen={onOpen} onSettings={onSettings} />}
+                </Suspense>
+              </div>
+            ))}
           </div>
         </section>
 
@@ -145,7 +168,9 @@ function PartPage({ part, isCovered, startRef, homeRef, stageRef, now, words, li
           </header>
           <div className="dashboard-body">
             <div className="cards">
-              <Complete now={now} words={words} lists={lists} onOpen={onOpen} />
+              <Suspense>
+                {opened.length > 0 && <Overview now={now} words={words} lists={lists} onOpen={onOpen} />}
+              </Suspense>
             </div>
           </div>
         </section>

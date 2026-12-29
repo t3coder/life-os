@@ -112,7 +112,7 @@ function Import() {
         <>
           <p>
             This file is fine. It has {sayRows(backup.rows)}{madeOn && ` and is from ${formatDate(madeOn)}`}.
-            {backup.has_data && " Importing it replaces everything that is in LifeOS now, also your settings."}
+            {backup.has_data && " Importing it replaces everything that is in Tracko now, also your settings."}
           </p>
           <div className="buttons">
             {backup.has_data && <BackupButton>Download a backup of now</BackupButton>}

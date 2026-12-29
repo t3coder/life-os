@@ -4,6 +4,7 @@ import Object3D from "./object3d/Object3D.jsx";
 import { PARTS } from "./parts.js";
 import { NightsCard } from "./Sleep.jsx";
 import { getSets, getStudyMinutes, getTotal } from "./summary.js";
+import { BigNumber } from "./Ticking.jsx";
 import { DueSoon, Exams, SoFar, TopThree } from "./Today.jsx";
 
 // Every part on one page: a tile for each part, today's work, and the last 7 days
@@ -23,7 +24,7 @@ function Complete({ now, words, lists, onOpen }) {
           >
             <Object3D name={part.object} />
             <span>{part.name}</span>
-            <b>{words[part.id].big}</b>
+            <b><BigNumber words={words[part.id]} /></b>
             <span className="dim">{words[part.id].label}</span>
           </button>
         ))}

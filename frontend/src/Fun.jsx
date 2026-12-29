@@ -39,6 +39,7 @@ function Fun() {
               <button type="button" className="chip" onClick={() => updateItem(game.id, { status: "done", progress: 100 })}>
                 Finished
               </button>
+              <RemoveButton name={game.title} onClick={() => removeItem(game, game.title)} />
             </div>
           </div>
         ))}
@@ -61,6 +62,7 @@ function Fun() {
             <li key={item.id} className="row">
               <span>{item.title}</span>
               <Stars title={item.title} rating={item.rating} onRate={(rating) => updateItem(item.id, { rating })} />
+              <RemoveButton name={item.title} onClick={() => removeItem(item, item.title)} />
             </li>
           )}
         </LongList>

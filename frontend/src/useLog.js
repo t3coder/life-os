@@ -4,17 +4,25 @@
 // on the Food page, the number on the home page changes too
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { API } from "./api.js";
 import { showToast } from "./toast.js";
+
+// These get very long after a few years. So the page first asks for "/meals/recent", with only the last
+// weeks and how many older ones there are (backend/recent.py). "Show more" loads the rest
+const LONG_LISTS = ["study-sessions", "workout-sets", "meals", "sleep", "tasks", "todos"].map((name) => `${API}/${name}`);
 
 const lists = new Map(); // from a url to its list
 
 function getList(url) {
   if (!lists.has(url)) {
     lists.set(url, {
-      data: { items: [], loading: true, failed: false },
+      // older: how many more there are in the database. about: what else the backend says about those
+      data: { items: [], older: 0, about: {}, loading: true, failed: false },
       listeners: new Set(), // the components that show this list
       started: false,
-      requests: 0,
+      wantsAll: false, // true after "Show more"
+      busy: null, // the request that is on its way
+      next: null, // the one after that
     });
   }
   return lists.get(url);
@@ -32,20 +40,40 @@ function changeList(list, changes) {
   list.listeners.forEach((listener) => listener());
 }
 
-// GET: load the list again and show it everywhere
-export async function reload(url) {
+// GET: load the list again and show it everywhere.
+// The same list is never loaded twice at once. If it is on its way already, that answer can be too old,
+// so it loads once more after that. However often you ask in the meantime, that is only one time
+export function reload(url) {
   const list = getList(url);
-  const number = ++list.requests;
-  let changes;
-  try {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error("Request failed");
-    changes = { items: await res.json(), loading: false, failed: false };
-  } catch {
-    changes = { loading: false, failed: true };
+  if (list.busy) {
+    list.next ??= list.busy.then(() => {
+      list.next = null;
+      return reload(url);
+    });
+    return list.next;
   }
-  // After two quick clicks, the first answer can arrive last. It is old by then, so ignore it
-  if (number === list.requests) changeList(list, changes);
+  list.busy = load(url, list).finally(() => (list.busy = null));
+  return list.busy;
+}
+
+async function load(url, list) {
+  const isShort = LONG_LISTS.includes(url) && !list.wantsAll;
+  try {
+    const res = await fetch(isShort ? `${url}/recent` : url);
+    if (!res.ok) throw new Error("Request failed");
+    const answer = await res.json();
+    const { items, older, ...about } = isShort ? answer : { items: answer, older: 0 };
+    changeList(list, { items, older, about, loading: false, failed: false });
+  } catch {
+    changeList(list, { loading: false, failed: true });
+  }
+}
+
+// For "Show more" and "Show less". true loads the older ones too, and false leaves them out again the next time
+async function showAll(url, isAll = true) {
+  const list = getList(url);
+  list.wantsAll = isAll;
+  if (isAll && list.data.older > 0) await reload(url);
 }
 
 // Many components can show the same list, but only the first one has to load it
@@ -68,7 +96,7 @@ export function useLog(url) {
 
   // React's own hook for data that lives outside a component.
   // The first function says how to listen for changes, the second gives the data
-  const { items, loading, failed } = useSyncExternalStore(
+  const { items, older, about, loading, failed } = useSyncExternalStore(
     (listener) => listenTo(url, listener),
     () => list.data
   );
@@ -113,6 +141,9 @@ export function useLog(url) {
 
   return {
     items,
+    older,
+    about,
+    showAll: (isAll) => showAll(url, isAll),
     loading,
     saving,
     error: saveError || (failed ? "Could not load this list. Is the backend running?" : ""),

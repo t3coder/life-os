@@ -50,6 +50,10 @@ PARTS = {
 NEW_TABLES = [Sport.__tablename__, MyFood.__tablename__]
 
 
+# The first name of Tracko. It stays in the files, so the backups you made before still work
+APP = "LifeOS"
+
+
 # Something is wrong with the file, the word or the database, with a message that the page can show
 class BackupFailed(Exception):
     pass
@@ -78,7 +82,7 @@ def write_value(value):
 
 def export_data(db):
     return {
-        "app": "LifeOS",
+        "app": APP,
         "version": VERSION,
         "exported_at": datetime.now(timezone.utc).isoformat(),
         "tables": {
@@ -131,7 +135,7 @@ def read_row(table, row, place):
         raise BackupFailed(f"{place} isn't right")
     for name in row:
         if name not in table.c:
-            raise BackupFailed(f"{place} has something that LifeOS doesn't know: {str(name)[:40]}")
+            raise BackupFailed(f"{place} has something that Tracko doesn't know: {str(name)[:40]}")
 
     values = {}
     for column in table.c:
@@ -156,15 +160,15 @@ def read_row(table, row, place):
 
 # Checks the whole file and changes nothing. Gives back the rows for each table
 def read_file(file):
-    if not isinstance(file, dict) or file.get("app") != "LifeOS" or not isinstance(file.get("tables"), dict):
-        raise BackupFailed("This is not a LifeOS backup")
+    if not isinstance(file, dict) or file.get("app") != APP or not isinstance(file.get("tables"), dict):
+        raise BackupFailed("This is not a Tracko backup")
     if file.get("version") != VERSION:
-        raise BackupFailed("This backup is from another version of LifeOS")
+        raise BackupFailed("This backup is from another version of Tracko")
 
     tables = {table.name: table for table in get_tables()}
     for name in file["tables"]:
         if name not in tables:
-            raise BackupFailed(f"This backup has a list that LifeOS doesn't know: {str(name)[:40]}")
+            raise BackupFailed(f"This backup has a list that Tracko doesn't know: {str(name)[:40]}")
 
     result = {}
     for name, table in tables.items():
@@ -226,7 +230,7 @@ def check_file(file, db):
 def import_data(file, replace, db):
     rows = read_file(file)
     if not replace and has_data(db):
-        raise BackupFailed("There is data in LifeOS already, and importing replaces it")
+        raise BackupFailed("There is data in Tracko already, and importing replaces it")
     try:
         for table in reversed(get_tables()):
             db.execute(table.delete())
@@ -265,7 +269,7 @@ def reset_data(word, part, db):
     elif part in PARTS:
         tables = [model.__table__ for model in PARTS[part]]
     else:
-        raise BackupFailed("LifeOS doesn't know that part. Nothing was deleted")
+        raise BackupFailed("Tracko doesn't know that part. Nothing was deleted")
     try:
         stays = db.query(Sport).filter(Sport.name == FOOTBALL).count() if Sport.__table__ in tables else 0
         deleted = sum(db.execute(table.delete()).rowcount for table in reversed(tables))

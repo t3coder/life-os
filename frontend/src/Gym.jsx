@@ -1,8 +1,7 @@
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { API } from "./api.js";
 import { WeekCard } from "./Charts.jsx";
 import { formatDate, getDay, sayDay } from "./dates.js";
-import { getExerciseNames } from "./gymSets.js";
 import LongList from "./LongList.jsx";
 import RemoveButton from "./RemoveButton.jsx";
 import SetsLine from "./SetsLine.jsx";
@@ -44,13 +43,17 @@ function getLines(workouts) {
     if (line) line.sets.unshift(workout.set); // the list is newest first
     else lines.push({ exercise: workout.exercise, sets: [workout.set] });
   }
+  // After an Undo the order they were saved in is not the order you did them in
+  for (const line of lines) line.sets?.sort((a, b) => a.set_number - b.set_number);
   return lines;
 }
 
 function Gym({ now, lists }) {
   const all = lists.workouts; // the workouts below, together with the sets from Workout.jsx
   const { items: workouts, loading, saving, error, addItem, removeItem } = useLog(`${API}/workouts`);
-  const { error: setsError, send: sendSet, removeItem: removeSet } = useLog(`${API}/workout-sets`);
+  const {
+    items: recentSets, older, about, showAll, error: setsError, send: sendSet, removeItem: removeSet,
+  } = useLog(`${API}/workout-sets`);
   const today = getDay(now);
 
   // What is typed in the form
@@ -61,13 +64,22 @@ function Gym({ now, lists }) {
   const [weight, setWeight] = useState("");
   const [notes, setNotes] = useState("");
 
-  // Every exercise you did before, so you can pick it instead of typing it again
-  const names = getExerciseNames(all);
-
   // The last time you did the exercise that is typed now. The list is newest first
   const lastTime = workouts.find((w) => w.exercise.toLowerCase() === exercise.trim().toLowerCase());
 
-  const lastDay = groupByDate(all)[0];
+  const days = groupByDate(all);
+  const lastDay = days[0];
+
+  // How many older days there are. A day can be in both lists, and then it counts once
+  const shownDays = new Set(days.map(({ date }) => date));
+  const olderDays = (about.older_days ?? []).filter((day) => !shownDays.has(day)).length;
+
+  // The page shows 3 days, so all the sets of those days have to be here
+  const needsOlder = older > 0 && new Set(recentSets.map((set) => set.workout_date)).size < 3;
+  const loadOlder = useEffectEvent(() => showAll());
+  useEffect(() => {
+    if (needsOlder) loadOlder();
+  }, [needsOlder]);
 
   // POST: log a new exercise
   async function handleAdd(event) {
@@ -108,7 +120,7 @@ function Gym({ now, lists }) {
 
   return (
     <>
-      <Workout today={today} oldWorkouts={workouts} all={all} />
+      <Workout today={today} oldWorkouts={workouts} names={lists.exercises} />
 
       <section className="card third">
         <h3>{!lastDay || lastDay.date === today ? "Lifted today" : `Lifted ${sayDay(lastDay.date, today).toLowerCase()}`}</h3>
@@ -125,7 +137,7 @@ function Gym({ now, lists }) {
             Exercise
             <input list="exercise-names" value={exercise} onChange={(e) => setExercise(e.target.value)} required />
             <datalist id="exercise-names">
-              {names.map((name) => <option key={name} value={name} />)}
+              {lists.exercises.map((name) => <option key={name} value={name} />)}
             </datalist>
           </label>
           <label className="medium">
@@ -179,7 +191,7 @@ function Gym({ now, lists }) {
         {setsError && <p className="error" role="alert">{setsError}</p>}
         {loading && <p className="dim">Loading...</p>}
         {!loading && all.length === 0 && <p className="dim">No workouts yet. Log your first one above.</p>}
-        <LongList items={groupByDate(all)} first={3}>
+        <LongList items={days} first={3} older={olderDays} onShowAll={showAll}>
           {(group) => (
             <li key={group.date} className="day">
               <h4>{formatDate(group.date)}</h4>

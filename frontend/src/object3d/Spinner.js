@@ -5,7 +5,7 @@
 //   tilt: any other way. That needs a full 3D rotation. It is null while the object stands straight
 
 import { ClockHands } from "./ClockHands.js";
-import { LESS_MOTION, onDraw } from "./frames.js";
+import { LESS_MOTION, needsToSave, onDraw, onQuiet, wake } from "./frames.js";
 import { getPainter } from "./painter.js";
 import { getPhotos } from "./photos.js";
 import { NO_ROTATION, RAD, combine, rotateAround, rotateX, rotateZ, tidy } from "./rotation.js";
@@ -21,15 +21,35 @@ window.addEventListener("click", (event) => {
 }, true);
 
 // So other files can find the spinner that belongs to an element
-const spinners = new WeakMap();
+const spinners = new Map();
 export const getSpinner = (element) => spinners.get(element);
+
+// When nothing has moved for a moment: free the memory of the objects that you can't see,
+// and get the ones that you can see ready to turn
+onQuiet(() => {
+  const painter = getPainter();
+  if (!painter) return;
+  const all = [...spinners.values()];
+  const onScreen = all.filter((spinner) => spinner.photos && spinner.isOnScreen);
+  painter.tidyUp(new Set(onScreen.map(({ photos }) => photos.name)), onScreen.some(({ tilt }) => tilt));
+
+  for (const spinner of all) {
+    const { photos, angle } = spinner;
+    if (!onScreen.includes(spinner)) spinner.prepared = null;
+    else if (spinner.isBig && photos.ring && spinner.prepared !== photos) {
+      spinner.prepared = photos; // only once
+      painter.prepare(photos, angle - 180, angle + 180, 2);
+    }
+  }
+});
 
 export class Spinner {
   constructor(box, { name, upright = false, onDouble } = {}) {
     this.box = box;
     this.upright = upright; // a person leans over, but never rolls sideways
     this.onDouble = onDouble; // runs on a double tap or a right click
-    this.visible = true;
+    this.isBig = upright || Boolean(onDouble); // the person, or the big object of a part. Those are turned the most
+    this.isVisible = true;
 
     this.angle = 0; // the angle now
     this.base = 0; // the angle the page wants, for example from scrolling
@@ -43,7 +63,10 @@ export class Spinner {
 
     this.canvas = document.createElement("canvas");
     box.append(this.canvas);
-    this.redraw = () => (this.changed = true);
+    this.redraw = () => {
+      this.changed = true;
+      wake();
+    };
 
     // Remember the width, because asking the browser for it on every frame is slow
     this.width = 0;
@@ -72,12 +95,22 @@ export class Spinner {
   }
 
   destroy() {
+    spinners.delete(this.box);
     this.stopDrawing();
     this.sizeWatcher.disconnect();
     this.listening.abort();
     this.photos?.listeners.delete(this.redraw);
     this.hands?.remove();
     this.canvas.remove();
+  }
+
+  get visible() {
+    return this.isVisible;
+  }
+
+  set visible(isVisible) {
+    this.isVisible = isVisible;
+    if (isVisible) wake();
   }
 
   // ---------- Turning ----------
@@ -88,6 +121,7 @@ export class Spinner {
 
   turn(degrees) {
     this.own += degrees;
+    wake();
   }
 
   // Moving your finger sideways only turns it. As soon as you also move up or down it tips over,
@@ -96,7 +130,7 @@ export class Spinner {
     if (!this.tilt) {
       this.upAndDown += down;
       const isWobble = Math.abs(this.upAndDown) < 4;
-      if (isWobble || !this.photos.tiltedReady) return this.turn(right);
+      if (isWobble || !this.canTilt()) return this.turn(right);
     }
     this.redraw();
 
@@ -114,10 +148,18 @@ export class Spinner {
     this.tilt = tidy(combine(step, this.tilt));
   }
 
+  // The photos from above and below only load when you tip the object over for the first time.
+  // Until they are here, it only turns
+  canTilt() {
+    this.photos.loadTilted();
+    return getPainter().canTilt(this.photos, this.angle);
+  }
+
   // Slowly go back to standing straight
   settle() {
     this.tiltSpeed = [0, 0];
     this.settling = true;
+    wake();
   }
 
   // Stand straight right now
@@ -150,8 +192,6 @@ export class Spinner {
       this.upAndDown = 0;
       this.settling = false;
       box.setPointerCapture(event.pointerId); // keep following, also outside the box
-      this.photos.loadRing();
-      if (getPainter()) this.photos.loadTilted();
     }, options);
 
     box.addEventListener("pointermove", (event) => {
@@ -180,6 +220,7 @@ export class Spinner {
       }
       this.held = false;
       last = null;
+      wake(); // it keeps turning for a moment
       if (dragged) {
         ignoreClicksUntil = Date.now() + 60;
       } else if (event.type === "pointerup") {
@@ -200,6 +241,13 @@ export class Spinner {
   }
 
   // ---------- Every frame ----------
+
+  // True while it is still going somewhere by itself
+  get isMoving() {
+    const isRolling = !this.held && this.tilt && Math.abs(this.tiltSpeed[0]) + Math.abs(this.tiltSpeed[1]) > 0.004;
+    const isTurning = !this.held && !this.tilt && Math.abs(this.speed) > 0.004;
+    return Boolean(isRolling || isTurning || (this.tilt && this.settling) || this.angle !== this.target);
+  }
 
   move(passed) {
     if (this.tilt) {
@@ -246,48 +294,64 @@ export class Spinner {
     this.tilt = tidy(combine(rotateAround(x, y, z, -angle * part), t));
   }
 
+  // Not while another page lies on top. It is drawn again when that page goes away
+  get isOnScreen() {
+    return this.visible && this.width > 0 && !this.box.closest("[inert]");
+  }
+
+  // Moves it a bit and draws it. Gives back true if it needs another frame
   draw(passed) {
-    if (!this.photos || !this.visible || !this.width) return;
+    if (!this.photos || !this.isOnScreen) return false;
+    this.photos.loadRing();
     this.move(passed);
+    this.hands?.setTime();
+    const isRough = needsToSave() && (this.held || this.isMoving);
+    if (isRough !== this.isRough) this.changed = true; // when it stands still it gets sharp again
+    this.isRough = isRough;
+    this.paint();
+    return this.isMoving;
+  }
 
-    if (this.hands) {
-      this.hands.tick();
-      this.hands.follow(combine(this.tilt ?? NO_ROTATION, rotateZ(this.angle * RAD)), this.width);
-    }
-
+  paint() {
     const painter = getPainter();
     const isSame = Math.abs(this.angle - this.drawnAngle) < 0.03 && painter === this.drawnBy;
     if (isSame && !this.changed) return;
 
-    const { photos, count } = this.photos;
-    const anyPhoto = photos.find(Boolean);
-    if (!anyPhoto) return; // nothing has loaded yet
+    const { photos, canvas } = this;
+    const image = photos.first;
+    if (!image) return; // nothing has loaded yet
     this.changed = false;
     this.drawnAngle = this.angle;
     this.drawnBy = painter;
-    if (this.hands) this.hands.element.style.visibility = "";
 
     // Sharp on good screens, but never much bigger than the photo itself
     const pixels = Math.round(this.width * Math.min(devicePixelRatio, 2));
-    const width = Math.max(1, Math.min(Math.round(anyPhoto.naturalWidth * 1.3), pixels));
-    const height = Math.round((width * anyPhoto.naturalHeight) / anyPhoto.naturalWidth);
-    const { canvas } = this;
+    const sharp = Math.min(Math.round(image.naturalWidth * 1.3), pixels);
+    const width = Math.max(1, this.isRough ? Math.round(sharp * 0.75) : sharp);
+    const height = Math.round((width * image.naturalHeight) / image.naturalWidth);
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
+      this.shown = null; // a canvas that changes size is empty
     }
 
-    if (painter?.paint(canvas, this.photos, this.angle, this.tilt, this.flying)) return;
-
-    // The photos are still loading, or there is no WebGL: show the nearest photo as it is
-    const wanted = ((Math.round((this.angle / 360) * count) % count) + count) % count;
-    let nearest = wanted;
-    for (let i = 1; i <= count && !photos[nearest]; i++) {
-      const step = Math.ceil(i / 2) * (i % 2 ? 1 : -1); // +1, -1, +2, -2...
-      nearest = (wanted + step + count * 2) % count;
+    if (!painter?.paint(canvas, photos, this.angle, this.tilt)) {
+      // The photos for this angle are a few milliseconds away: the last picture stays until then.
+      // Before the photos have loaded, or without WebGL, you see one photo as it is
+      const nearest = painter ? null : photos.getNearest(this.angle);
+      if (this.shown === photos && !nearest) return;
+      const page = canvas.getContext("2d");
+      page.clearRect(0, 0, width, height);
+      if (painter && photos.ring) {
+        this.shown = null;
+        return;
+      }
+      page.drawImage(nearest ?? image, 0, 0, width, height);
     }
-    const page = canvas.getContext("2d");
-    page.clearRect(0, 0, width, height);
-    page.drawImage(photos[nearest], 0, 0, width, height);
+    this.shown = photos;
+    if (this.hands) {
+      this.hands.follow(combine(this.tilt ?? NO_ROTATION, rotateZ(this.angle * RAD)), this.width);
+      this.hands.element.style.visibility = "";
+    }
   }
 }

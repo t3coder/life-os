@@ -1,17 +1,19 @@
 import os
 from datetime import date, datetime, time, timedelta, timezone
-from typing import Literal
+from typing import Annotated, Literal
 
 import httpx
 from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, text
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import DataError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from assistant import AssistantFailed, answer_message, is_groq_connected
+from assistant import AssistantFailed, answer_message, give_tip, is_groq_connected
 from backup import BackupFailed, check_file, export_data, import_data, reset_data
 from database import add_new_columns, engine
 from food_lookup import LookupFailed, get_my_foods, look_up_food, save_my_food
@@ -34,6 +36,7 @@ from models import (
     Workout,
     WorkoutSet,
 )
+from recent import get_recent, get_recent_sets
 from speaker import MOST_LETTERS, Speaker, say_aloud
 from sports import (
     SportProblem,
@@ -58,17 +61,38 @@ app = FastAPI()
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    # Only this computer: 5173 is "npm run dev" and 4173 is "npm run preview"
+    allow_origins=["http://localhost:5173", "http://localhost:4173"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 
+# A number that is too big for the database, or letters it can't store. Say so, instead of "Internal Server Error"
+@app.exception_handler(DataError)
+def handle_data_error(request: Request, error: DataError):
+    return JSONResponse(status_code=422, content={"detail": "The database can't save that. Please check what you typed"})
+# Big answers are sent as a zip, and the browser unpacks them by itself
+app.add_middleware(GZipMiddleware, minimum_size=5000, compresslevel=4)
+
+
 # ---------- Schemas: the shape of the data coming in and going out ----------
+
+# What a text or a number may be. The boxes on the page have the same limits
+Name = Annotated[str, Field(min_length=1, max_length=300, pattern=r"\S")]  # \S: not only spaces
+Note = Annotated[str, Field(max_length=5000)]
+Minutes = Annotated[int, Field(ge=1, le=600)]
+Goals = Annotated[int, Field(ge=0, le=100)]
+Sets = Annotated[int, Field(ge=1, le=100)]
+Reps = Annotated[int, Field(ge=1, le=1000)]
+Kilos = Annotated[float, Field(ge=0, le=1000)]
+Calories = Annotated[int, Field(ge=0, le=10000)]
+Protein = Annotated[float, Field(ge=0, le=1000)]
+
 
 # What the user sends to create an assignment (only title is required)
 class AssignmentCreate(BaseModel):
-    title: str
+    title: Name
     subject: str | None = None
     due_date: date | None = None
     done: bool = False
@@ -79,7 +103,7 @@ class AssignmentCreate(BaseModel):
 # What the user sends to update an assignment (every field can be left out).
 # title and done have no "| None", so they can be left out but not set to null.
 class AssignmentUpdate(BaseModel):
-    title: str = None
+    title: Name = None
     subject: str | None = None
     due_date: date | None = None
     done: bool = None
@@ -100,9 +124,9 @@ class AssignmentOut(BaseModel):
 
 # What the user sends to start a study session (only subject is required)
 class StudySessionStart(BaseModel):
-    subject: str
+    subject: Name
     topic: str | None = None
-    planned_minutes: int | None = None
+    planned_minutes: Minutes | None = None
 
 
 # Study time that you did without the timer
@@ -143,21 +167,21 @@ DateType = date
 # What the user sends to log a workout (weight and notes are optional)
 class WorkoutCreate(BaseModel):
     date: DateType
-    exercise: str
-    sets: int
-    reps: int
-    weight_kg: float | None = None
-    notes: str | None = None
+    exercise: Name
+    sets: Sets
+    reps: Reps
+    weight_kg: Kilos | None = None
+    notes: Note | None = None
 
 
 # What the user sends to update a workout (every field can be left out)
 class WorkoutUpdate(BaseModel):
     date: DateType = None
-    exercise: str = None
-    sets: int = None
-    reps: int = None
-    weight_kg: float | None = None
-    notes: str | None = None
+    exercise: Name = None
+    sets: Sets = None
+    reps: Reps = None
+    weight_kg: Kilos | None = None
+    notes: Note | None = None
 
 
 # What the API sends back for a workout
@@ -190,20 +214,20 @@ class SessionCreate(BaseModel):
     sport: str = "Football"
     date: DateType
     type: str = "other"  # training or match, only for football
-    minutes: int
-    goals: int = 0
-    assists: int = 0
-    notes: str | None = None
+    minutes: Minutes
+    goals: Goals = 0
+    assists: Goals = 0
+    notes: Note | None = None
 
 
 class SessionUpdate(BaseModel):
     sport: str = None
     date: DateType = None
     type: str = None
-    minutes: int = None
-    goals: int = None
-    assists: int = None
-    notes: str | None = None
+    minutes: Minutes = None
+    goals: Goals = None
+    assists: Goals = None
+    notes: Note | None = None
 
 
 class SessionOut(BaseModel):
@@ -221,18 +245,18 @@ class SessionOut(BaseModel):
 # Food: add, update, and what comes back
 class MealCreate(BaseModel):
     date: DateType
-    meal_type: str
-    description: str
-    calories: int | None = None
-    protein_g: float | None = None
+    meal_type: Name
+    description: Name
+    calories: Calories | None = None
+    protein_g: Protein | None = None
 
 
 class MealUpdate(BaseModel):
     date: DateType = None
-    meal_type: str = None
-    description: str = None
-    calories: int | None = None
-    protein_g: float | None = None
+    meal_type: Name = None
+    description: Name = None
+    calories: Calories | None = None
+    protein_g: Protein | None = None
 
 
 class MealOut(BaseModel):
@@ -296,7 +320,7 @@ class SleepCreate(BaseModel):
     bed_time: time
     wake_time: time
     quality: int = Field(ge=1, le=5)
-    notes: str | None = None
+    notes: Note | None = None
 
 
 class SleepUpdate(BaseModel):
@@ -304,7 +328,7 @@ class SleepUpdate(BaseModel):
     bed_time: time = None
     wake_time: time = None
     quality: int = Field(default=None, ge=1, le=5)
-    notes: str | None = None
+    notes: Note | None = None
 
 
 class SleepOut(BaseModel):
@@ -358,12 +382,12 @@ class TargetsOut(BaseModel):
 # Top 3 for the day: add, update, and what comes back
 class TaskCreate(BaseModel):
     date: DateType
-    title: str
+    title: Name
     done: bool = False
 
 
 class TaskUpdate(BaseModel):
-    title: str = None
+    title: Name = None
     done: bool = None
 
 
@@ -377,7 +401,7 @@ class TaskOut(BaseModel):
 # Movies and games: add, update, and what comes back.
 # Literal means: only these words are allowed
 class FunItemCreate(BaseModel):
-    title: str
+    title: Name
     kind: Literal["movie", "game"]
     status: Literal["want", "playing", "done"] = "want"
     minutes: int = Field(ge=1, le=600)
@@ -387,7 +411,7 @@ class FunItemCreate(BaseModel):
 
 
 class FunItemUpdate(BaseModel):
-    title: str = None
+    title: Name = None
     status: Literal["want", "playing", "done"] = None
     minutes: int = Field(default=None, ge=1, le=600)
     mood: str | None = None
@@ -408,7 +432,7 @@ class FunItemOut(BaseModel):
 
 # To-do list: add, tick off, and what comes back
 class TodoCreate(BaseModel):
-    text: str
+    text: Name
     date: DateType
     done: bool = False
 
@@ -428,9 +452,10 @@ class TodoOut(BaseModel):
 # Gym sets: add, and what comes back. The backend fills in set_number and created_at
 class WorkoutSetCreate(BaseModel):
     workout_date: DateType
-    exercise: str
-    reps: int = Field(ge=1, le=1000)
-    weight_kg: float | None = Field(default=None, ge=0, le=1000)
+    exercise: Name
+    reps: Reps
+    weight_kg: Kilos | None = None
+    set_number: int | None = Field(default=None, ge=1)  # only Undo sends this, to put a set back in its place
 
 
 class WorkoutSetOut(BaseModel):
@@ -470,6 +495,19 @@ class AssistantOut(BaseModel):
 # What comes back for a recording
 class TranscribeOut(BaseModel):
     text: str  # empty if it wasn't clear what you said
+
+
+# The last weeks of a list, and how many older ones there are (see recent.py).
+# Recent[MealOut] means that the items are meals
+class Recent[Item](BaseModel):
+    items: list[Item]
+    older: int
+
+
+class RecentSets(Recent[WorkoutSetOut]):
+    older_days: list[DateType]  # every day you trained before that
+    last_sets: list[WorkoutSetOut]  # what you did the last time before that, for each exercise
+    heaviest_kg: float | None
 
 
 # ---------- Database session ----------
@@ -537,10 +575,20 @@ def delete_assignment(id: int, db: Session = Depends(get_db)):
     db.commit()
 
 
+# Newest first
+def find_study_sessions(db):
+    return db.query(StudySession).order_by(StudySession.started_at.desc())
+
+
 @app.get("/study-sessions", response_model=list[StudySessionOut])
 def list_study_sessions(db: Session = Depends(get_db)):
-    # Newest first
-    return db.query(StudySession).order_by(StudySession.started_at.desc()).all()
+    return find_study_sessions(db).all()
+
+
+@app.get("/study-sessions/recent", response_model=Recent[StudySessionOut])
+def list_recent_study_sessions(db: Session = Depends(get_db)):
+    is_running = StudySession.ended_at.is_(None)
+    return get_recent(find_study_sessions(db), StudySession.started_at, db, always=is_running)
 
 
 @app.post("/study-sessions/start", response_model=StudySessionOut, status_code=201)
@@ -823,9 +871,18 @@ def delete_my_food(id: int, db: Session = Depends(get_db)):
     db.commit()
 
 
+def find_meals(db):
+    return db.query(Meal).order_by(Meal.date.desc(), Meal.id.desc())
+
+
 @app.get("/meals", response_model=list[MealOut])
 def list_meals(db: Session = Depends(get_db)):
-    return db.query(Meal).order_by(Meal.date.desc(), Meal.id.desc()).all()
+    return find_meals(db).all()
+
+
+@app.get("/meals/recent", response_model=Recent[MealOut])
+def list_recent_meals(db: Session = Depends(get_db)):
+    return get_recent(find_meals(db), Meal.date, db)
 
 
 @app.post("/meals", response_model=MealOut, status_code=201)
@@ -867,14 +924,25 @@ def delete_meal(id: int, db: Session = Depends(get_db)):
 def get_sleep_hours(bed_time, wake_time):
     bed_minutes = bed_time.hour * 60 + bed_time.minute
     wake_minutes = wake_time.hour * 60 + wake_time.minute
+    if bed_minutes == wake_minutes:
+        raise HTTPException(status_code=422, detail="You went to bed and woke up at the same time. Please check the times")
     # % (24 * 60) handles midnight: 23:00 to 07:00 becomes 8 hours, not -16
     minutes_asleep = (wake_minutes - bed_minutes) % (24 * 60)
     return round(minutes_asleep / 60, 2)
 
 
+def find_sleep_logs(db):
+    return db.query(SleepLog).order_by(SleepLog.date.desc(), SleepLog.id.desc())
+
+
 @app.get("/sleep", response_model=list[SleepOut])
 def list_sleep_logs(db: Session = Depends(get_db)):
-    return db.query(SleepLog).order_by(SleepLog.date.desc(), SleepLog.id.desc()).all()
+    return find_sleep_logs(db).all()
+
+
+@app.get("/sleep/recent", response_model=Recent[SleepOut])
+def list_recent_sleep_logs(db: Session = Depends(get_db)):
+    return get_recent(find_sleep_logs(db), SleepLog.date, db)
 
 
 @app.post("/sleep", response_model=SleepOut, status_code=201)
@@ -999,10 +1067,19 @@ def update_targets(data: TargetsUpdate, db: Session = Depends(get_db)):
 
 # ---------- Top 3 for the day ----------
 
+# The newest day first, and inside a day the order you typed them
+def find_tasks(db):
+    return db.query(DailyTask).order_by(DailyTask.date.desc(), DailyTask.id)
+
+
 @app.get("/tasks", response_model=list[TaskOut])
 def list_tasks(db: Session = Depends(get_db)):
-    # The newest day first, and inside a day the order you typed them
-    return db.query(DailyTask).order_by(DailyTask.date.desc(), DailyTask.id).all()
+    return find_tasks(db).all()
+
+
+@app.get("/tasks/recent", response_model=Recent[TaskOut])
+def list_recent_tasks(db: Session = Depends(get_db)):
+    return get_recent(find_tasks(db), DailyTask.date, db)
 
 
 @app.post("/tasks", response_model=TaskOut, status_code=201)
@@ -1091,10 +1168,19 @@ def delete_fun_item(id: int, db: Session = Depends(get_db)):
 
 # ---------- To-do list ----------
 
+# The oldest day first, and inside a day the order you typed them
+def find_todos(db):
+    return db.query(Todo).order_by(Todo.date, Todo.id)
+
+
 @app.get("/todos", response_model=list[TodoOut])
 def list_todos(db: Session = Depends(get_db)):
-    # The oldest day first, and inside a day the order you typed them
-    return db.query(Todo).order_by(Todo.date, Todo.id).all()
+    return find_todos(db).all()
+
+
+@app.get("/todos/recent", response_model=Recent[TodoOut])
+def list_recent_todos(db: Session = Depends(get_db)):
+    return get_recent(find_todos(db), Todo.date, db, always=Todo.done.is_(False))  # unfinished ones stay on the page
 
 
 @app.post("/todos", response_model=TodoOut, status_code=201)
@@ -1138,10 +1224,19 @@ def find_sets(db, workout_date, exercise):
     )
 
 
+# The newest day first, and inside a day the set you did last comes first
+def find_workout_sets(db):
+    return db.query(WorkoutSet).order_by(WorkoutSet.workout_date.desc(), WorkoutSet.id.desc())
+
+
 @app.get("/workout-sets", response_model=list[WorkoutSetOut])
 def list_workout_sets(db: Session = Depends(get_db)):
-    # The newest day first, and inside a day the set you did last comes first
-    return db.query(WorkoutSet).order_by(WorkoutSet.workout_date.desc(), WorkoutSet.id.desc()).all()
+    return find_workout_sets(db).all()
+
+
+@app.get("/workout-sets/recent", response_model=RecentSets)
+def list_recent_workout_sets(db: Session = Depends(get_db)):
+    return get_recent_sets(find_workout_sets(db), db)
 
 
 @app.post("/workout-sets", response_model=WorkoutSetOut, status_code=201)
@@ -1150,10 +1245,18 @@ def create_workout_set(data: WorkoutSetCreate, db: Session = Depends(get_db)):
     if not exercise:
         raise HTTPException(status_code=422, detail="Pick an exercise first")
 
+    others = find_sets(db, data.workout_date, exercise)
+    set_number = others.count() + 1
+    if data.set_number and data.set_number < set_number:
+        # Undo puts a set back between the others, so the later ones move down again
+        set_number = data.set_number
+        for later_set in others.filter(WorkoutSet.set_number >= set_number):
+            later_set.set_number += 1
+
     workout_set = WorkoutSet(
         workout_date=data.workout_date,
         exercise=exercise,
-        set_number=find_sets(db, data.workout_date, exercise).count() + 1,
+        set_number=set_number,
         reps=data.reps,
         weight_kg=data.weight_kg,
         created_at=datetime.now(timezone.utc),
@@ -1210,6 +1313,18 @@ def ask_assistant(data: AssistantMessage, db: Session = Depends(get_db)):
         raise HTTPException(status_code=502, detail=str(problem))
 
 
+class TipIn(BaseModel):
+    part: Literal["today", "study", "gym", "sports", "food", "sleep", "fun"]
+
+
+@app.post("/tip")
+def get_tip(data: TipIn, db: Session = Depends(get_db)):
+    try:
+        return {"tip": give_tip(data.part, db)}
+    except AssistantFailed as problem:
+        raise HTTPException(status_code=502, detail=str(problem))
+
+
 # Reads the recording that the page sends. It is read piece by piece, so a file that is too big
 # is refused before all of it is here, and nothing is written to the disk
 async def read_sound(request: Request):
@@ -1259,7 +1374,7 @@ def read_groq():
 
 @app.get("/data")
 def read_data(db: Session = Depends(get_db)):
-    return export_data(db)
+    return JSONResponse(export_data(db))  # it is all text and numbers already, so FastAPI doesn't have to check it
 
 
 # Checks a file and changes nothing

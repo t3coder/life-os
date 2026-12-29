@@ -15,7 +15,6 @@ function Object3D({ name, label, upright = false }) {
     // Only draw it while it is on the screen, to save battery
     const watcher = new IntersectionObserver(([entry]) => {
       spinner.visible = entry.isIntersecting;
-      if (entry.isIntersecting) spinner.photos.loadRing();
     });
     watcher.observe(box);
 

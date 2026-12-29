@@ -6,6 +6,7 @@
 //   sentence: one line with what it means, or what to do next
 //   facts:    three smaller numbers, as [value, name]
 //   short:    everything in a few words, for the labels and boxes on the home page
+//   startedAt: only while the focus timer runs. Then Ticking.jsx shows the time that goes on
 //
 // These are plain functions. The same lists always give the same words, so they are easy to test
 
@@ -124,6 +125,7 @@ function getStudyWords({ sessions, assignments, subjects, targets }, day, now) {
         : "The timer is running. Open it to stop it.",
       facts,
       short: `Focusing: ${formatTimer(seconds)}`,
+      startedAt: running.started_at,
     };
   }
 
@@ -150,7 +152,8 @@ function getStudyWords({ sessions, assignments, subjects, targets }, day, now) {
   };
 }
 
-function getGymWords({ workouts }, day) {
+// olderSets.heaviest_kg is the heaviest of all your sets, also the ones that are not in the list
+function getGymWords({ workouts, olderSets }, day) {
   if (workouts.length === 0) {
     return {
       label: "No workouts yet",
@@ -166,7 +169,7 @@ function getGymWords({ workouts }, day) {
   const last = onDay(workouts, lastDay);
   const isToday = lastDay === day;
   const others = new Set(last.map((w) => w.exercise)).size - 1; // each exercise counts once
-  const heaviest = Math.max(...workouts.map((w) => w.weight_kg ?? 0));
+  const heaviest = Math.max(olderSets?.heaviest_kg ?? 0, ...workouts.map((w) => w.weight_kg ?? 0));
   const trainedDays = new Set(inLastWeek(workouts, day).map((w) => w.date)).size;
 
   // The oldest exercise of that day is the one you started with

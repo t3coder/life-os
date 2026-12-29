@@ -1,6 +1,6 @@
 // Everything on the home page that moves while you scroll
 
-import { onMove } from "./object3d/frames.js";
+import { onMove, wake } from "./object3d/frames.js";
 import { between, limit } from "./object3d/motion.js";
 import { getSpinner } from "./object3d/Spinner.js";
 
@@ -15,6 +15,9 @@ export function startHomeMotion(home) {
   // The labels appear one after another, from his head down to his feet
   const fromTop = [...labels].sort((a, b) => a.dataset.top - b.dataset.top);
 
+  let boxesArriveUntil = 0; // the time when the last box has finished sliding up
+
+  // Gives back true if it needs another frame, also when you don't scroll
   const stopMoving = onMove(() => {
     if (home.inert) return; // another page is open
     const scrolled = home.scrollTop;
@@ -56,16 +59,27 @@ export function startHomeMotion(home) {
       if (!spinner?.visible) return;
       spinner.base = (0.35 - box.getBoundingClientRect().top / height) * 110;
     });
+    return performance.now() < boxesArriveUntil;
   });
+
+  // The page can also change by itself, for example when the letters have loaded
+  const sizeWatcher = new ResizeObserver(wake);
+  [home, personBox, home.querySelector(".home-boxes")].forEach((element) => sizeWatcher.observe(element));
 
   // Boxes slide up when they come into view
   const watcher = new IntersectionObserver((entries) => {
-    entries.forEach((entry) => entry.isIntersecting && entry.target.classList.add("is-shown"));
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting || entry.target.classList.contains("is-shown")) return;
+      entry.target.classList.add("is-shown");
+      boxesArriveUntil = performance.now() + 400;
+      wake();
+    });
   }, { root: home, rootMargin: "0px 0px -6% 0px" });
   home.querySelectorAll(".box, .wide-box").forEach((box) => watcher.observe(box));
 
   return () => {
     stopMoving();
+    sizeWatcher.disconnect();
     watcher.disconnect();
   };
 }

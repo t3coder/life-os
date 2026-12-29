@@ -24,7 +24,7 @@ export class ClockHands {
     this.element.innerHTML = DRAWING;
     this.element.style.visibility = "hidden"; // until the clock itself has loaded
     box.append(this.element);
-    this.second = -1;
+    this.tick();
   }
 
   // Tips the hands together with the clock. "width" is how wide the clock is on the page
@@ -35,12 +35,18 @@ export class ClockHands {
     this.element.style.transform = `perspective(${width * 3.61}px) matrix3d(${matrix})`;
   }
 
-  // Moves the hands when a new second starts
+  // At the start of every second, but only if you can see the clock
   tick() {
+    this.timer = setTimeout(() => this.tick(), 1000 - (Date.now() % 1000));
+    if (this.isOnScreen()) this.setTime();
+  }
+
+  setTime() {
     const now = new Date();
     const second = now.getSeconds();
-    if (second === this.second) return;
+    if (second === this.second && now - this.setAt < 1000) return; // they are right already
     this.second = second;
+    this.setAt = now;
     const minute = now.getMinutes() + second / 60;
     const hour = (now.getHours() % 12) + minute / 60;
     const turn = (name, degrees) =>
@@ -50,7 +56,14 @@ export class ClockHands {
     turn("second", second * 6);
   }
 
+  isOnScreen() {
+    if (document.hidden || this.element.closest("[inert]")) return false;
+    const { width, right, bottom, left, top } = this.element.getBoundingClientRect();
+    return width > 0 && right > 0 && bottom > 0 && left < window.innerWidth && top < window.innerHeight;
+  }
+
   remove() {
+    clearTimeout(this.timer);
     this.element.remove();
   }
 }

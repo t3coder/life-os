@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { API } from "./api.js";
 import { Meter, WeekCard } from "./Charts.jsx";
 import { formatDate, getDay } from "./dates.js";
@@ -31,7 +31,7 @@ function describe(meal) {
 }
 
 function Food({ now, onSettings }) {
-  const { items, loading, saving, error, addItem, removeItem } = useLog(`${API}/meals`);
+  const { items, older, showAll, loading, saving, error, addItem, removeItem } = useLog(`${API}/meals`);
   const myFoods = useLog(`${API}/my-foods`); // the numbers that you corrected and saved
   const { targets } = useTargets();
   const today = getDay(now);
@@ -135,6 +135,13 @@ function Food({ now, onSettings }) {
     const isNew = !usual.some((m) => m.description.toLowerCase() === meal.description.toLowerCase());
     if (isNew && usual.length < 6) usual.push(meal);
   }
+
+  // Did you eat the same few things all month? Then the others are in the older meals
+  const needsOlder = usual.length < 6 && older > 0;
+  const loadOlder = useEffectEvent(() => showAll());
+  useEffect(() => {
+    if (needsOlder) loadOlder();
+  }, [needsOlder]);
 
   async function eatAgain({ description, calories, protein_g }) {
     const meal = { date: today, meal_type: guessMeal(now), description, calories, protein_g };
@@ -240,7 +247,7 @@ function Food({ now, onSettings }) {
         <h3>Your meals</h3>
         {loading && <p className="dim">Loading...</p>}
         {!loading && items.length === 0 && <p className="dim">No meals yet. Log your first one above.</p>}
-        <LongList items={items}>
+        <LongList items={items} older={older} onShowAll={showAll}>
           {(item) => (
             <li key={item.id} className="row">
               <span>

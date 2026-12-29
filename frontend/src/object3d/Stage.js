@@ -6,9 +6,9 @@
 // all read that same clock, so they always move together.
 
 import { PARTS } from "../parts.js";
-import { LESS_MOTION, onMove } from "./frames.js";
+import { LESS_MOTION, onMove, wake } from "./frames.js";
 import { between, betweenSizes, gentle, limit } from "./motion.js";
-import { getPainter } from "./painter.js";
+import { prepare } from "./preload.js";
 import { RAD } from "./rotation.js";
 import { Spinner, getSpinner } from "./Spinner.js";
 
@@ -28,6 +28,9 @@ export class Stage {
     this.frontSlot = page.querySelector(".front-slot");
     this.cornerSlot = page.querySelector(".corner-slot");
     this.object = page.querySelector(".big-object");
+    this.listening = new AbortController(); // lets us remove all the listeners at once
+    this.track.addEventListener("scroll", () => this.measureAgain(), { signal: this.listening.signal, passive: true });
+    this.listenForRest();
 
     this.spinner = new Spinner(this.object.querySelector(".object3d"), {
       onDouble: () => this.slide(this.slideNumber === 0 ? 1 : 0),
@@ -40,14 +43,34 @@ export class Stage {
     this.glowAt = { x: 0, y: 0 };
     page.hidden = true;
     this.stopMoving = onMove(() => this.move());
+    // Measuring the page is slow, so while the object flies that only happens again after one of these
+    this.restingPlace = null;
+    this.measureAgain = () => {
+      this.restingPlace = null;
+      wake();
+    };
+    this.sizeWatcher = new ResizeObserver(this.measureAgain);
+    [this.track, this.frontSlot, this.cornerSlot].forEach((element) => this.sizeWatcher.observe(element));
   }
 
   destroy() {
     this.stopMoving();
+    this.sizeWatcher.disconnect();
+    this.listening.abort();
     this.finishJump();
     this.spinner.destroy();
     this.home.inert = false;
     this.home.style.visibility = "";
+  }
+
+  // The object floats up and down a few times, and then it rests until you do something (see PartPage.css)
+  listenForRest() {
+    const float = this.object.querySelector(".float");
+    const { signal } = this.listening;
+    float.addEventListener("animationend", () => float.classList.add("is-resting"), { signal });
+    for (const name of ["pointermove", "pointerdown", "wheel", "keydown"]) {
+      window.addEventListener(name, () => float.classList.remove("is-resting"), { signal, passive: true });
+    }
   }
 
   // ---------- Sliding sideways: the object, its dashboard, the overview ----------
@@ -76,6 +99,7 @@ export class Stage {
   // start: { button, view }, what you clicked and which slide to open. Both can be left out
   goTo(part, start = {}) {
     if (part === this.part) return;
+    wake();
     this.finishJump(); // if something is still moving, put it in its place first
     const previous = this.part;
     this.part = part;
@@ -94,13 +118,14 @@ export class Stage {
 
   startJump(kind, details) {
     this.jump = { kind, time: 0, startedAt: null, waited: 0, ...details };
+    this.restingPlace = null;
   }
 
   showObject(part, angle) {
     const { spinner } = this;
     spinner.show(part.object);
     spinner.standStraight();
-    spinner.photos.loadRing();
+    prepare(part.object, angle, 0);
     spinner.visible = true;
     spinner.speed = 0;
     spinner.own = 0;
@@ -150,6 +175,7 @@ export class Stage {
     }
     this.spinner.turn(direction * 20);
     this.words.dataset.motion = "out";
+    prepare(part.object, -direction * 35, 0);
     // On the dashboards the cards fade straight into the next ones (see PartPage.css)
     if (this.slideNumber > 0) {
       this.scrollToTop();
@@ -242,12 +268,20 @@ export class Stage {
     delete page.dataset.jumping;
     home.querySelectorAll(".box .object3d").forEach((small) => (small.style.opacity = ""));
     this.object.style.opacity = "";
-    this.spinner.flying = false;
     if (!part) {
       page.hidden = true;
       this.spinner.visible = false;
-    } else if (getPainter()) {
-      this.spinner.photos.loadTilted(); // so you can tip it over straight away
+    } else {
+      this.prepareNeighbours(part);
+    }
+  }
+
+  // Gets the next and the previous object ready, for the angles that they fly in with
+  prepareNeighbours(part) {
+    const place = PARTS.indexOf(part);
+    for (const direction of [1, -1]) {
+      const next = PARTS[place + direction];
+      if (next) prepare(next.object, -direction * 35, 0);
     }
   }
 
@@ -266,13 +300,14 @@ export class Stage {
 
   // ---------- Every frame ----------
 
+  // Gives back true while it jumps
   move() {
-    if (this.page.hidden) return;
+    if (this.page.hidden) return false;
     if (this.jump) this.runClock();
     const { jump } = this;
-    this.spinner.flying = Boolean(jump);
 
-    const rest = this.findRestingPlace();
+    if (!jump) this.restingPlace = null;
+    const rest = (this.restingPlace ??= this.findRestingPlace());
     let { x, y, size } = rest;
     let opacity = 1;
 
@@ -292,7 +327,7 @@ export class Stage {
         size = betweenSizes(from.size, size, k);
         if (from.fadeIn) opacity = limit(time / 0.16);
         this.spinner.angle = between(from.angle, 0, gentle(limit(time * 1.02))) + this.spinner.own;
-        if (time > 0.56) this.words.dataset.motion = "in";
+        if (time > 0.56 && this.words.dataset.motion !== "in") this.words.dataset.motion = "in";
       } else if (jump.kind === "home") {
         const k = gentle(time);
         this.zoomHome(1 - k, jump.to);
@@ -319,6 +354,7 @@ export class Stage {
     }
     object.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${size / this.objectSize})`;
     object.style.opacity = opacity;
+    object.classList.toggle("is-small", rest.isSmall);
     if (jump?.kind !== "home") this.place = { x, y, size };
 
     // The coloured light follows the object, except while two objects swap places
@@ -328,6 +364,7 @@ export class Stage {
     glow.style.transform = `translate3d(${this.glowAt.x}px, ${this.glowAt.y}px, 0)`;
 
     if (jump && jump.time >= 1) this.endJump(jump);
+    return Boolean(this.jump);
   }
 
   runClock() {
@@ -388,6 +425,7 @@ export class Stage {
       x: between(frontX, cornerX, part) - Math.max(0, slid - width), // it leaves with the dashboard
       y: between(frontY, cornerY, part),
       size: between(fullSize, smallSize, part),
+      isSmall: t > 0.99,
       fullSize,
     };
   }

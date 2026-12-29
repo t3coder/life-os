@@ -46,7 +46,7 @@ def add_sport(name, effort, has_goals, db):
 
 def remove_sport(sport, db):
     if sport.name == FOOTBALL:
-        raise SportProblem("Football is the first sport of LifeOS, so it always stays")
+        raise SportProblem("Football is the first sport of Tracko, so it always stays")
     count = db.query(FootballSession).filter(FootballSession.sport == sport.name).count()
     if count > 0:
         sessions = "1 session" if count == 1 else f"{count} sessions"

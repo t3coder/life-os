@@ -1,18 +1,21 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { API } from "./api.js";
-import Assistant from "./Assistant.jsx";
+import AssistantButton from "./AssistantButton.jsx";
 import Dock from "./Dock.jsx";
-import { joinWorkouts } from "./gymSets.js";
+import { getExerciseNames, joinWorkouts } from "./gymSets.js";
 import Home from "./Home.jsx";
+import { wake } from "./object3d/frames.js";
 import { preload } from "./object3d/preload.js";
 import PartPage from "./PartPage.jsx";
-import { getPart } from "./parts.js";
-import Settings from "./Settings.jsx";
+import { getPart, PARTS } from "./parts.js";
 import { printShirt } from "./shirt.js";
 import { summarise } from "./summary.js";
 import Toast from "./Toast.jsx";
 import { reloadAll, useLog, useStatus } from "./useLog.js";
 import { useTargets } from "./useTargets.js";
+
+// "lazy": the browser only gets this file when you open Settings
+const Settings = lazy(() => import("./Settings.jsx"));
 
 // The addresses of all the lists below
 const ALL_LISTS = [
@@ -26,36 +29,47 @@ const readAddress = () => getPart(window.location.hash.slice(1));
 // "/#settings" is not a part. It lies on top of the page you came from
 const isAtSettings = () => window.location.hash === "#settings";
 
-// The time now. It changes every minute, or every second while a focus timer runs
-function useNow(everySecond) {
+// The time now. It changes every minute. The focus timer counts its own seconds (Ticking.jsx)
+function useNow() {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = setInterval(() => {
       const time = new Date();
       // Giving back the old time means "nothing changed", and then React doesn't redraw
-      setNow((old) => (everySecond || time.getMinutes() !== old.getMinutes() ? time : old));
+      setNow((old) => (time.getMinutes() !== old.getMinutes() ? time : old));
     }, 1000);
     return () => clearInterval(timer);
-  }, [everySecond]);
+  }, []);
   return now;
 }
 
-// Every list the home page needs. Each one comes from the backend once and is shared by the whole app
+// Every list the home page needs. Each one comes from the backend once and is shared by the whole app.
+// useMemo keeps the same object until a list really changes. So a page knows when it can stay as it is
 function useLists() {
-  return {
-    assignments: useLog(`${API}/assignments`).items,
-    sessions: useLog(`${API}/study-sessions`).items,
-    subjects: useLog(`${API}/subjects`).items,
-    // The older workouts and the new sets, in one list
-    workouts: joinWorkouts(useLog(`${API}/workouts`).items, useLog(`${API}/workout-sets`).items),
-    played: useLog(`${API}/football`).items, // the sessions of every sport
-    sports: useLog(`${API}/sports`).items,
-    meals: useLog(`${API}/meals`).items,
-    sleep: useLog(`${API}/sleep`).items,
-    tasks: useLog(`${API}/tasks`).items,
-    fun: useLog(`${API}/fun`).items,
-    targets: useTargets().targets,
-  };
+  const assignments = useLog(`${API}/assignments`).items;
+  const sessions = useLog(`${API}/study-sessions`).items;
+  const subjects = useLog(`${API}/subjects`).items;
+  const oldWorkouts = useLog(`${API}/workouts`).items;
+  const { items: sets, about: olderSets } = useLog(`${API}/workout-sets`);
+  const played = useLog(`${API}/football`).items; // the sessions of every sport
+  const sports = useLog(`${API}/sports`).items;
+  const meals = useLog(`${API}/meals`).items;
+  const sleep = useLog(`${API}/sleep`).items;
+  const tasks = useLog(`${API}/tasks`).items;
+  const fun = useLog(`${API}/fun`).items;
+  const { targets } = useTargets();
+
+  // The older workouts and the new sets, in one list
+  const workouts = useMemo(() => joinWorkouts(oldWorkouts, sets), [oldWorkouts, sets]);
+  // Every exercise you ever did, also the ones that are only in the older sets
+  const exercises = useMemo(
+    () => getExerciseNames(joinWorkouts(workouts, olderSets.last_sets ?? [])),
+    [workouts, olderSets]
+  );
+  return useMemo(
+    () => ({ assignments, sessions, subjects, workouts, olderSets, exercises, played, sports, meals, sleep, tasks, fun, targets }),
+    [assignments, sessions, subjects, workouts, olderSets, exercises, played, sports, meals, sleep, tasks, fun, targets]
+  );
 }
 
 function App() {
@@ -69,10 +83,9 @@ function App() {
   const goingBackRef = useRef(false); // true for a moment, while the browser goes back
 
   const lists = useLists();
-  const isFocusing = lists.sessions.some((session) => !session.ended_at);
-  const now = useNow(isFocusing);
+  const now = useNow();
   const status = useStatus(ALL_LISTS);
-  const words = summarise(lists, now, status);
+  const words = useMemo(() => summarise(lists, now, status), [lists, now, status]);
 
   // The Back and Forward buttons of the browser
   useEffect(() => {
@@ -93,7 +106,7 @@ function App() {
   useEffect(() => {
     printShirt();
     document.fonts.load('900 40px "Big Shoulders Display"').then(printShirt); // again, in the right letters
-    preload(["book", "clock", "dumbbell", "ball", "bowl", "lamp", "controller"]);
+    preload([readAddress()?.object ?? "person", "person", ...PARTS.map(({ object }) => object)]);
   }, []);
 
   // While the backend is off, try again every 5 seconds. So you can start it later, and the page wakes up
@@ -103,8 +116,10 @@ function App() {
     return () => clearInterval(timer);
   }, [status]);
 
-  // start is { button, view }: what was clicked, and which slide to open. Both can be left out
-  function openPart(next, start) {
+  // start is { button, view }: what was clicked, and which slide to open. Both can be left out.
+  // useCallback keeps the same function, so the pages that get it don't have to be drawn again
+  const openPart = useCallback((next, start) => {
+    const { part } = stageRef.current; // the part that is open now
     if (next === part) {
       stageRef.current.slide(start?.view ?? 0); // it is open already, so only slide
       return;
@@ -115,13 +130,13 @@ function App() {
     if (part) window.history.replaceState(window.history.state, "", `#${next.id}`);
     else window.history.pushState({ cameFromHome: true }, "", `#${next.id}`);
     setPart(next);
-  }
+  }, []);
 
-  function openSettings(section) {
+  const openSettings = useCallback((section) => {
     gearRef.current = document.activeElement;
     window.history.pushState({ cameFromApp: true }, "", "#settings");
     setSettings({ section });
-  }
+  }, []);
 
   function closeSettings() {
     if (goingBackRef.current) return;
@@ -138,7 +153,10 @@ function App() {
   const isInSettings = settings !== null;
   useEffect(() => {
     if (!isInSettings) return;
-    return () => gearRef.current?.focus({ preventScroll: true });
+    return () => {
+      gearRef.current?.focus({ preventScroll: true });
+      wake(); // draw what changed in the meantime, like the name on the shirt
+    };
   }, [isInSettings]);
 
   function goHome() {
@@ -172,8 +190,10 @@ function App() {
         />
         <Dock part={part} onPick={openPart} />
       </div>
-      {isInSettings && <Settings section={settings.section} onBack={closeSettings} />}
-      <Assistant color={part?.color} />
+      <Suspense>
+        {isInSettings && <Settings section={settings.section} onBack={closeSettings} />}
+      </Suspense>
+      <AssistantButton color={part?.color} />
 
       <Toast />
 

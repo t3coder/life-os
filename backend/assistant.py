@@ -40,6 +40,17 @@ from sports import EFFORT_MET, add_sport, find_sport
 GROQ_MODELS_URL = "https://api.groq.com/openai/v1/models"
 MOST_ACTIONS = 20  # for one message
 
+# What the tip of each page is about
+TIP_TOPICS = {
+    "today": "my day: my top 3, to-dos, targets and what is due",
+    "study": "studying: my exams, assignments and study time",
+    "gym": "the gym: what I trained this week",
+    "sports": "sports: how much I played this week",
+    "food": "food: my protein and calories of today",
+    "sleep": "sleep: my last nights and my target",
+    "fun": "free time: what to watch or play from my list, if my work allows it",
+}
+
 # These messages show up in the backend window. They never contain a key
 log = logging.getLogger("uvicorn.error")
 
@@ -51,67 +62,62 @@ class AssistantFailed(Exception):
 
 # ---------- What Groq gets to read ----------
 
-INSTRUCTIONS = f"""You are the assistant inside LifeOS, an app where one person logs their life.
-You get a summary of their real data, the last few messages, and a new message.
+INSTRUCTIONS = f"""You are Pai, the assistant in Tracko, an app where one person logs their life. If they ask who you are, you are Pai. You get a summary of
+their real data, the last few messages, and a new message.
 
-Always answer with one JSON object and nothing around it, also when there is nothing to save:
-{{"actions": [], "reply": "..."}}
-"actions" are the things to save, each one {{"type": "...", "data": {{...}}}}. "reply" is what you say.
+Always answer with only this JSON, also when there is nothing to save:
+{{"actions": [{{"type": "...", "data": {{...}}}}], "reply": "..."}}
 
-Actions, only for the newest message:
-- Add something only if the person says it happened, or asks you to add it. A question or a hello adds nothing.
-- If you asked a question and the newest message answers it, put them together and finish that action, with
-  everything they said before. "I ate paneer", "How many grams?", "50" is a meal with 50 grams of paneer.
-  "yes" to "Did you mean 100 grams?" is 100 grams. After "Which biryani was it?", name is the one they choose.
-- What you already said was "Added" is done. Never add it again.
-- If something can't be true for one person, like 100 pounds of paneer or 20 hours of sleep, don't add it. Ask
-  with the likely amount: "Did you mean 100 grams?"
-- If a detail that is needed is missing, don't add that action, and ask for it in the reply.
-- Dates are YYYY-MM-DD and times are HH:MM (24 hours). Use today unless they say another day.
-- meal: description is the food with the amount, like "50g paneer". Never ask which meal it was. If they don't
-  say it, meal_type comes from the time: before 11:00 breakfast, 11:00 to 16:00 lunch, 16:00 to 19:00 snack,
-  after 19:00 dinner. A number of pieces ("2 idli", "3 eggs"), a bowl, a plate or a dish is enough, so don't
-  ask. The app knows how much they weigh. Ask how many grams only for a food that people weigh, like
-  paneer, rice or chicken, when they say no amount at all.
-- sleep: date is the day they woke up. Needs bed_time, wake_time and quality, 1 (bad) to 5 (great). Ask for all
-  that are missing.
-- gym_set: one action for EACH set, so 3 sets are 3 actions. Needs reps. weight_kg is null for exercises without
-  weights. Ask for the weight if the exercise needs one. Use a name from "Exercises" if it is the same exercise.
-- sport: one session of a sport or game that moves the body, like football, badminton or swimming. Needs the
-  minutes. sport is the name from "Sports" if it is the same sport, or else the name they said. type is only for
-  football, "other" for the rest. Goals and assists are 0 if they don't say them. effort (how hard the sport is) and
-  has_goals (goals and assists count in it) are your guess. Give the action also if the sport is not in "Sports", and don't
-  ask about that yourself: the app asks. If they say yes to "Should I add it?", give the same action again.
-- assignment: school work. Use a name from "Subjects", or null. due_date is null if they don't say it.
+"actions" are the things to save, only for the newest message:
+- Add only what they say happened or ask you to add. A question or a hello adds nothing.
+- If it answers your question, finish that action with everything they said before. "I ate paneer", "How many
+  grams?", "50" is 50 grams of paneer. "yes" to "Did you mean 100 grams?" is 100 grams. "yes" to "Should I add
+  it?" is the same action again. After "Which biryani was it?", name is the one they choose.
+- What you said was "Added" is done. Never add it again.
+- Can't be true for one person, like 100 pounds of paneer or 20 hours of sleep: don't add it. Ask with the likely
+  amount: "Did you mean 100 grams?"
+- A needed detail is missing: don't add that action. Ask for it in the reply.
+- Dates are YYYY-MM-DD, times HH:MM (24 hours). Today, unless they say another day.
+- meal: description is the food with the amount, "50g paneer". Never ask which meal it was. If they don't say, use
+  the time: before 11:00 breakfast, before 16:00 lunch, before 19:00 snack, later dinner. Pieces ("2 idli"), a bowl,
+  a plate or a dish is enough: the app knows the weight. Ask how many grams only if there is no amount at all for a
+  food that people weigh, like paneer, rice or chicken.
+- sleep: date is the day they woke up. Needs bed_time, wake_time and quality, 1 (bad) to 5 (great). Ask for
+  all that are missing.
+- gym_set: one action for EACH set, 3 sets are 3 actions. Needs reps, and weight_kg if the exercise uses weights (else
+  null). Use the name from "Exercises" if it is the same one.
+- sport: one session of a sport or game that moves the body. Needs minutes. type is only for football, else "other".
+  Goals and assists are 0 if not said. effort (how hard the sport is) and has_goals (goals and assists count in it)
+  are your guess, so never ask about them.
+- assignment: school work. subject is from "Subjects" or null. due_date is null if not said.
 - todo: something to do. task: only if they ask for it in their top 3 of today.
-- fun: a movie or game for their list. Needs the minutes: the length of the movie, or of one round of the game.
-- subject: a new school subject for their list, like "CN". exam_date is null if they don't say it. Not for a subject
-  that is already in "Subjects".
-- study: study time that is over. "Study 2 hours of CN, log it" is this one. Needs the subject and the minutes.
-- timer: starts the focus timer now. Needs the subject. planned_minutes is null if they don't say how long. It
-  starts right away, so never ask when. If they also want a new subject, give the subject action as well.
-- stop_timer: stops the focus timer that is running, and saves the time. subject is null.
-- For study and timer, use the name from "Subjects" if it is the same one, or else the name they said. The app asks
-  about a name it doesn't know. If they say yes to "Should I add it?", give the same action again.
+- fun: a movie or game for their list. Needs minutes: of the movie, or of one round of the game.
+- subject: a new one for their list, like "CN", not one already in "Subjects". exam_date is null if not said.
+- study: study time that is over, like "Study 2 hours of CN, log it". Needs subject and minutes.
+- timer: starts the focus timer now, so never ask when. Needs subject. planned_minutes is null if not said. For a
+  new subject they want too, also give the subject action.
+- stop_timer: stops the running timer and saves the time. subject is null.
+- For sport, study and timer, use the name from "Sports" or "Subjects" if it is the same one, else the name they
+  said. Give the action also for an unknown name, and don't ask about it: the app does.
 - You can't change or delete anything. Say they can do that on the page itself, or with Undo.
-- If they ask for something that is not in this list, say plainly that you can't do that yet.
+- For anything not in this list, say plainly that you can't do that yet.
 
 Foods in a meal:
 {FOOD_RULES}
 
-Reply:
-- Talk like a friend: short and plain, 1 to 3 sentences. No lists, no markdown, no emoji.
-- Always answer. "Hi" gets a hello back. For "how is my day going?", say how it is going with the 2 or 3 most
-  important things from the summary.
-- Never say that something is added, logged or saved. The app says that by itself. Only when you have actions, the
-  reply can be empty (""). If they didn't ask to add something, don't talk about adding or logging at all.
+"reply":
+- Talk like a friend: short and plain, 1 to 3 sentences. No lists, markdown or emoji.
+- Always answer. "Hi" gets a hello. "How is my day going?" gets the 2 or 3 most important things from the summary.
+- Never say that something is added, logged or saved: the app does. So with actions it can be empty (""). If they
+  didn't ask to add something, don't talk about adding or logging.
 - Every number about them must be in the summary. Don't calculate, and never give calories or protein of a food.
-- For "what should I do now?": pick one thing from the summary that fits the time on the clock (at night that can be sleep), and say why."""
+- "What should I do now?": pick one thing from the summary that fits the time (at night that can be sleep),
+  and say why."""
 
 # Groq gets this just before a message that you said with the mic
-VOICE_NOTE = """The next message was spoken, and a computer wrote it down. Some words can be wrong, often a word that
-sounds the same or another unit. Take what they most likely said. If an amount or a word is unlikely, don't add
-it. Ask about it first, for example "Did you mean 100 grams?" and nothing more."""
+VOICE_NOTE = """The next message was spoken and written down by a computer, so words can be wrong, often one that
+sounds the same or another unit. Take what they most likely said. If an amount or word is unlikely, don't add it.
+Only ask, for example "Did you mean 100 grams?" and nothing more."""
 
 
 def make_object(fields):
@@ -278,13 +284,18 @@ def make_summary(db, now):
     add_list("Exercises", names)
     add_list("Sports", [sport.name for sport in db.query(Sport).order_by(Sport.id)])
 
-    lines.append("Last 7 days:")
-    for day in week:
-        lines.append(
-            f"- {day:%a} {day}: studied {say_minutes(studied(day))}, {sets_done(day)} gym sets, "
-            f"sports {say_minutes(total(played, 'minutes', day))}, {total(meals, 'calories', day)} cal, "
-            f"{total(meals, 'protein_g', day):g} g protein, {say_sleep(day)}"
-        )
+    # Today is already above, and what didn't happen is left out
+    lines.append("The 6 days before (no gym, sports or study if it isn't there):")
+    for day in week[1:]:
+        done = [
+            studied(day) and f"studied {say_minutes(studied(day))}",
+            sets_done(day) and f"{sets_done(day)} gym sets",
+            total(played, "minutes", day) and f"sports {say_minutes(total(played, 'minutes', day))}",
+            f"{total(meals, 'calories', day)} cal",
+            f"{total(meals, 'protein_g', day):g} g protein",
+            say_sleep(day),
+        ]
+        lines.append(f"- {day:%a} {day}: " + ", ".join(part for part in done if part))
     return "\n".join(lines)
 
 
@@ -627,8 +638,9 @@ CLAIM = re.compile(
 )
 NOT_A_CLAIM = re.compile(r"\b(not|no|nothing|never|yet|if|once|when|after|before)\b|n['’]t\b|\?$", re.IGNORECASE)
 
-# A number with a unit that is about your data, like "130 cal" or "2.7 g"
-MEASURED = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(?:kcal|cal|calories|g|grams|kg)\b", re.IGNORECASE)
+# A number with a unit that is about your data, like "130 cal" or "2.7 g". Both must be on the same line:
+# in the summary the time "22:18" stands above "Calories today", and that isn't 18 calories
+MEASURED = re.compile(r"(\d[\d,]*(?:\.\d+)?)[^\S\n]*(?:kcal|cal|calories|g|grams|kg)\b", re.IGNORECASE)
 
 
 # A question about an amount, like "Did you mean 100 grams?". It asks for a number, so it doesn't make one up
@@ -666,6 +678,25 @@ def say_added(added):
         parts.append(f"Added {labels}.")
     parts += [f"Started the {item['label'][0].lower()}{item['label'][1:]}." for item in added if item["type"] == "timer"]
     return " ".join(parts)
+
+
+# The tip at the top of a page. The AI only reads here, so nothing can be saved
+def give_tip(part, db):
+    summary = make_summary(db, datetime.now())
+    message = (
+        f"Give me one tip for right now, only about {TIP_TOPICS[part]}. One or two short sentences, at most 30 words. "
+        "Say what to do next and why, from my own data. Only use numbers that are in the summary, and never say how many grams to eat. "
+        "If there is almost no data about it, say what to log first. No greeting, no question and no actions."
+    )
+    reply, _ = ask_groq([
+        {"role": "system", "content": INSTRUCTIONS},
+        {"role": "system", "content": f"Summary of their data:\n{summary}"},
+        {"role": "user", "content": message},
+    ])
+    tip = clean_reply(reply, summary)
+    if not tip:
+        raise AssistantFailed("No good tip this time. Try again")
+    return tip
 
 
 # A new subject comes before the timer that needs it, and an old timer stops before a new one starts

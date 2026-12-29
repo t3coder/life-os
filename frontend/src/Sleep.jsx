@@ -10,7 +10,7 @@ import "./charts.css";
 const QUALITY = ["Bad", "Poor", "Okay", "Good", "Great"]; // 1 to 5
 
 function Sleep({ now }) {
-  const { items, loading, saving, error, addItem, removeItem } = useLog(`${API}/sleep`);
+  const { items, older, showAll, loading, saving, error, addItem, removeItem } = useLog(`${API}/sleep`);
   const today = getDay(now);
 
   // What is typed in the form
@@ -79,7 +79,7 @@ function Sleep({ now }) {
         <h3>Your nights</h3>
         {loading && <p className="dim">Loading...</p>}
         {!loading && items.length === 0 && <p className="dim">No sleep logged yet. Add your first night above.</p>}
-        <LongList items={items}>
+        <LongList items={items} older={older} onShowAll={showAll}>
           {(item) => (
             <li key={item.id} className="row">
               <span>

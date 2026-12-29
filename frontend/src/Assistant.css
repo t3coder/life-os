@@ -18,6 +18,29 @@
   border-color: var(--hover);
 }
 
+/* "pAI". The lines of the I are drawn, because the letter of this font looks like a small L */
+.pai-name b {
+  color: var(--color-today);
+  font-weight: inherit;
+}
+
+.pai-name i {
+  display: inline-block;
+  width: 0.34em;
+  height: 0.7em;
+  margin-left: 0.07em;
+  background:
+    linear-gradient(currentColor, currentColor) top / 100% 0.09em,
+    linear-gradient(currentColor, currentColor) center / 0.1em 100%,
+    linear-gradient(currentColor, currentColor) bottom / 100% 0.09em;
+  background-repeat: no-repeat;
+  color: inherit;
+  font-size: inherit;
+  text-indent: -9em;
+  overflow: hidden;
+  vertical-align: baseline;
+}
+
 /* The chat, at the right side of the page. The page next to it still works */
 .assistant-panel {
   position: fixed;

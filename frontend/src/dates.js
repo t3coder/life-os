@@ -3,9 +3,11 @@
 
 const DAY = 24 * 60 * 60 * 1000; // one day in milliseconds
 
-// The day of a date. "en-CA" writes it as 2026-12-28
+const twoDigits = (n) => String(n).padStart(2, "0");
+
+// The day of a date, like "2026-12-28"
 export function getDay(date) {
-  return date.toLocaleDateString("en-CA");
+  return `${date.getFullYear()}-${twoDigits(date.getMonth() + 1)}-${twoDigits(date.getDate())}`;
 }
 
 // "2026-12-28" to a real date, at midnight where you are
@@ -13,25 +15,15 @@ function toDate(day) {
   return new Date(day + "T00:00");
 }
 
-// "Mon, 28 Dec 2026"
-export function formatDate(day) {
-  return toDate(day).toLocaleDateString("en-GB", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
+// Making a formatter is slow, so each one is made once and then used for every date
+const makeFormatter = (parts) => {
+  const formatter = new Intl.DateTimeFormat("en-GB", parts);
+  return (day) => formatter.format(toDate(day));
+};
 
-// "28 Dec"
-export function formatShort(day) {
-  return toDate(day).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-}
-
-// "Mon"
-export function formatWeekday(day) {
-  return toDate(day).toLocaleDateString("en-GB", { weekday: "short" });
-}
+export const formatDate = makeFormatter({ weekday: "short", day: "numeric", month: "short", year: "numeric" }); // "Mon, 28 Dec 2026"
+export const formatShort = makeFormatter({ day: "numeric", month: "short" }); // "28 Dec"
+export const formatWeekday = makeFormatter({ weekday: "short" }); // "Mon"
 
 // How many days until this day. 0 is today, 1 is tomorrow and -1 is yesterday
 export function daysUntil(day, today) {
@@ -75,7 +67,6 @@ export function formatShortTime(minutes) {
 export function formatTimer(totalSeconds) {
   const hours = Math.floor(totalSeconds / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const twoDigits = (n) => String(n).padStart(2, "0");
   return (hours ? `${hours}:` : "") + `${twoDigits(minutes)}:${twoDigits(totalSeconds % 60)}`;
 }
 

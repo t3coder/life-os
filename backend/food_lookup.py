@@ -30,15 +30,15 @@ CALORIE_IDS = [1008, 2048, 2047]
 log = logging.getLogger("uvicorn.error")
 
 # How to describe a food. The assistant (assistant.py) uses the same rules
-FOOD_RULES = """- name: only the food, the way the person calls it, without the amount. Correct typing mistakes ("panner" is
-  "paneer"). Keep Indian names, like "poha" or "curd rice". Say how it was prepared only if the person does
-- amount and unit: what the person said, so "2 idli" is 2 and "piece", "1 katori dal" is 1 and "katori", and "100g rice"
-  is 100 and "g" (also use "g" for kilos, pounds and ml, and count them in grams). null and "none" if they said nothing
-- grams: the weight that was eaten. Use the amount in the text. Without one, guess a normal portion
-- usda_search: 1 to 4 words to find it in the USDA food database. Start with the main food, then the kind and
-  how it was cooked, like "rice white cooked", "egg whole boiled", "chicken breast grilled", "milk whole". USDA only
-  knows plain English and no brands, so for "maggi" it is "noodles instant cooked", and for "undhiyu" "vegetable curry"
-Someone weighs food the way they eat it, so rice, pasta, dal and meat are cooked unless the text says raw or dry.
+FOOD_RULES = """- name: only the food as the person calls it, without the amount. Correct typing mistakes ("panner" is
+  "paneer"). Keep Indian names, like "curd rice". Say how it was prepared only if they do
+- amount and unit: what they said: "2 idli" is 2 "piece", "1 katori dal" is 1 "katori", "100g rice" is 100 "g" (also
+  for kilos, pounds and ml, counted in grams). null and "none" if they said nothing
+- grams: the weight eaten, from the amount. Without one, guess a normal portion
+- usda_search: 1 to 4 words for the USDA food database: the main food, then the kind and how it was cooked, like
+  "rice white cooked" or "egg whole boiled". Plain English, no brands: "maggi" is "noodles instant cooked", and
+  "undhiyu" is "vegetable curry"
+Food is weighed the way it is eaten: rice, pasta, dal and meat are cooked unless the text says raw or dry.
 The person lives in India, so use Indian portions. Keep a dish as one food, like "dosa" or "chicken curry"."""
 
 INSTRUCTIONS = f"""You read what someone ate and list each food.

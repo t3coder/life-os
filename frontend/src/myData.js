@@ -5,7 +5,7 @@ import { API } from "./api.js";
 import { getDay } from "./dates.js";
 import { exportPreferences, forgetWorkout, replacePreferences } from "./preferences.js";
 
-const NOT_A_BACKUP = "This is not a LifeOS backup. Nothing changed.";
+const NOT_A_BACKUP = "This is not a Tracko backup. Nothing changed.";
 const OFFLINE = "Could not reach the backend. Is it running? Nothing changed.";
 
 async function ask(path, body) {
@@ -31,7 +31,7 @@ export async function downloadBackup() {
 
   const link = document.createElement("a");
   link.href = URL.createObjectURL(file);
-  link.download = `lifeos-backup-${getDay(new Date())}.json`;
+  link.download = `tracko-backup-${getDay(new Date())}.json`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 10000); // the browser needs a moment to save it
   return {};

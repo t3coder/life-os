@@ -1,4 +1,4 @@
-# LifeOS
+# Tracko
 
 My study, gym, sports, food, sleep and fun, all in one place. I log things in plain forms, and the home page turns them into a few numbers I actually look at.
 
@@ -18,7 +18,7 @@ My study, gym, sports, food, sleep and fun, all in one place. I log things in pl
 | Sleep | See your last 7 nights as lines, and your average |
 | Fun | Keep lists of movies and games, and get a pick that fits your free time |
 
-There is also an AI chat on every page. Type "I ate 100g rice" and it logs the meal, or ask what to do next. You can also tap the mic and say it.
+There is also an AI on every page, called pAI. My surname is Pai, and it has AI in it. Type "I ate 100g rice" and it logs the meal, or ask what to do next. You can also tap the mic and say it. At the top of every page it can give one tip from your own numbers.
 
 The gear at the top right opens Settings: dark or light, your targets, the timers, the voice, and your data. There you can export everything as one JSON file, import it again, or reset one part or everything.
 
@@ -35,7 +35,7 @@ flowchart LR
   B["Browser: React<br>localhost:5173"] -->|"fetch, JSON"| A["Backend: FastAPI<br>localhost:8001"]
   A -->|SQLAlchemy| D[(PostgreSQL)]
   A -->|"once in a while"| N[GNews]
-  A -->|"AI chat, food"| G[Groq]
+  A -->|"pAI, food"| G[Groq]
   A -->|"calories"| U[USDA]
 ```
 
@@ -46,6 +46,7 @@ flowchart LR
 - **Removing a subject never changes the past.** Study sessions and assignments store the name of the subject as text.
 - **The words are plain functions.** `summary.js` turns the lists into sentences like "49 g protein left". It needs no browser, so it has automatic tests.
 - **The 3D objects are photos.** Blender made between 66 and 106 photos of each object, and for every photo a picture of how far away each pixel is. A small WebGL program bends the nearest photos to the exact angle and mixes them. They look like studio pictures and load fast. See `frontend/src/object3d`.
+- **Only what you need, only when it changes.** A page first loads the last weeks of a list, and "Show more" gets the rest. The 3D objects are only drawn while they move. Settings, pAI and the dashboards are loaded when you open them.
 
 ## Run it on your own computer
 
@@ -70,6 +71,10 @@ You need Python 3.12 or newer, Node 22 or newer, and PostgreSQL. These commands 
    npm install
    ```
 4. Double-click `start.bat`. It starts both and opens http://localhost:5173.
+
+### Install it as an app
+
+With Tracko open in Chrome, Edge or Brave, click the install icon at the right end of the address bar. It gets its own window and a place in the Start menu. The backend and frontend still have to run, so start it with `start.bat`.
 
 To check the code, run `npm test` and `npm run lint` in the `frontend` folder, and `python -m unittest` in the `backend` folder with the venv on. The tests for export, import and reset make their own database, `lifeos_test`, and never open the real one.
 

@@ -5,6 +5,7 @@
 # These tests delete everything again and again. So they use their own database, "lifeos_test",
 # and they refuse to start on any other one. Your real "lifeos" database is never opened here
 
+import atexit
 import copy
 import unittest
 from pathlib import Path
@@ -33,7 +34,22 @@ def open_test_database():
         if not connection.scalar(text("SELECT 1 FROM pg_database WHERE datname = :name"), {"name": TEST_DATABASE}):
             connection.execute(text(f"CREATE DATABASE {TEST_DATABASE}"))
     server.dispose()
-    return create_engine(url.set(database=TEST_DATABASE))
+    engine = create_engine(url.set(database=TEST_DATABASE))
+    wait_for_my_turn(engine)
+    return engine
+
+
+my_turn = None  # the connection that holds the lock
+
+
+# If the tests run in two windows at the same time, they would delete each other's tables.
+# So the first one locks the database, and the second one waits here until the first is done
+def wait_for_my_turn(engine):
+    global my_turn
+    if my_turn is None:
+        my_turn = engine.connect().execution_options(isolation_level="AUTOCOMMIT")
+        my_turn.execute(text("SELECT pg_advisory_lock(1)"))
+        atexit.register(my_turn.close)
 
 
 # Stops the test if this isn't the test database. It asks the database itself
@@ -236,7 +252,7 @@ class BackupTest(PretendApp):
         no_title = copy.deepcopy(good)
         del no_title["tables"]["assignments"][0]["title"]
         bad_files = {
-            "not a LifeOS backup": {}, "is not a LifeOS backup": {"app": "LifeOS", "tables": []},
+            "not a Tracko backup": {}, "is not a Tracko backup": {"app": "LifeOS", "tables": []},
             "another version": {**good, "version": 2}, "meals is missing": no_meals,
             "doesn't know: secrets": {**good, "tables": {**good["tables"], "secrets": []}},
             "title is missing": no_title,

@@ -100,7 +100,7 @@ function Look() {
       <h3>Look</h3>
       <Choice label="Colours" name="look" options={[["dark", "Dark"], ["light", "Light"], ["device", "Same as my device"]]} />
       <Choice label="Reduce motion" name="lessMotion" options={ON_OFF} />
-      <p className="dim small">If your device already asks for less motion, LifeOS always does that.</p>
+      <p className="dim small">If your device already asks for less motion, Tracko always does that.</p>
     </section>
   );
 }
@@ -130,7 +130,7 @@ function Timers() {
 function Voice() {
   return (
     <section className="card full">
-      <h3>AI and voice</h3>
+      <h3>pAI and voice</h3>
       <GroqStatus />
       <div className="voice-choices">
         <Choice label="Read replies to your voice aloud" name="readAloud" options={ON_OFF} />
@@ -197,7 +197,7 @@ function About() {
   return (
     <section className="card full about">
       <h3>About</h3>
-      <p>LifeOS version {version}</p>
+      <p>Tracko version {version}</p>
       <p className="dim small">
         The 3D objects are the person, clock, book, dumbbell, ball, bowl, lamp and controller, rendered in Blender.
       </p>

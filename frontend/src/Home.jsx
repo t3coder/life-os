@@ -1,9 +1,10 @@
-import { useEffect } from "react";
+import { memo, useEffect } from "react";
 import GearButton from "./GearButton.jsx";
 import { startHomeMotion } from "./homeMotion.js";
 import Object3D from "./object3d/Object3D.jsx";
 import { LESS_MOTION } from "./object3d/frames.js";
 import { PARTS } from "./parts.js";
+import { ShortWords } from "./Ticking.jsx";
 import WeekGrid from "./WeekGrid.jsx";
 import "./Home.css";
 
@@ -30,7 +31,7 @@ function Home({ ref, now, words, lists, onOpen, onSettings }) {
   return (
     <main ref={ref} className="home" tabIndex={-1}>
       <header className="home-bar">
-        <span className="date">{date}</span>
+        <p className="home-name"><b>Tracko</b> <span className="date">{date}</span></p>
         <div className="bar-buttons">
           <button type="button" className="quiet-button" onClick={() => onOpen(PARTS[0], { view: 2 })}>
             Overview
@@ -63,12 +64,12 @@ function Home({ ref, now, words, lists, onOpen, onSettings }) {
               onContextMenu={(event) => openDashboard(event, part)}
             >
               <b>{part.name}</b>
-              <span>{words[part.id].short}</span>
+              <span><ShortWords words={words[part.id]} /></span>
             </button>
           ))}
 
           <div className="home-intro">
-            <p>Study, gym, sports, food, sleep and fun in one place.</p>
+            <p>Your day in one place: study, gym, sports, food, sleep and fun.</p>
             <div className="buttons">
               <button type="button" className="button main" onClick={scrollToLabels}>Scroll down</button>
             </div>
@@ -91,7 +92,7 @@ function Home({ ref, now, words, lists, onOpen, onSettings }) {
               <Object3D name={part.object} />
               <span className="box-text">
                 <b>{part.name}</b>
-                <span>{words[part.id].short}</span>
+                <span><ShortWords words={words[part.id]} /></span>
               </span>
             </button>
           ))}
@@ -108,4 +109,5 @@ function Home({ ref, now, words, lists, onOpen, onSettings }) {
   );
 }
 
-export default Home;
+// memo: only draw it again when one of its props changed
+export default memo(Home);

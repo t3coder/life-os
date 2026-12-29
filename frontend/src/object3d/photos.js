@@ -38,7 +38,7 @@ function loadImage(url) {
 
 // One .bin file holds many pictures, so the browser asks for 1 file and not 64.
 // It starts with how many there are and the size of each one. Then come the pictures:
-// photo, depth, photo, depth... This gives back a function that opens picture number n
+// photo, depth, photo, depth... They stay small (webp) until painter.js needs one
 async function openPack(fileName) {
   const res = await fetch(FOLDER + fileName);
   if (!res.ok) throw new Error(`Could not load ${fileName}`);
@@ -53,12 +53,10 @@ async function openPack(fileName) {
     start += size;
   }
 
-  return async (n) => {
-    const picture = new Blob([file.slice(starts[n], starts[n] + sizes[n])], { type: "image/webp" });
-    const url = URL.createObjectURL(picture);
-    const image = await loadImage(url);
-    URL.revokeObjectURL(url); // the image is loaded, so this memory can be freed
-    return image;
+  const getPicture = (n) => new Blob([new Uint8Array(file, starts[n], sizes[n])], { type: "image/webp" });
+  return {
+    getPhoto: (i) => getPicture(i * 2),
+    getDepth: (i) => getPicture(i * 2 + 1),
   };
 }
 
@@ -67,78 +65,63 @@ class PhotoSet {
     this.name = name;
     this.camera = { ...DEFAULTS, ...CAMERAS[name] };
     this.count = this.camera.count; // how many photos the ring has
-
-    this.photos = []; // the ring
-    this.depths = [];
     this.angles = Array.from({ length: this.count }, (_, i) => rotateZ((i * 2 * Math.PI) / this.count));
-
-    this.tiltedPhotos = []; // from above and below
-    this.tiltedDepths = [];
     this.tiltedAngles = this.camera.tilted.flatMap(([degrees, around]) =>
       Array.from({ length: around }, (_, i) =>
         combine(rotateX((degrees - this.camera.height) * RAD), rotateZ((i * 2 * Math.PI) / around))
       )
     );
-    this.tiltedReady = false;
+
+    this.first = null; // one picture, so there is something to see straight away
+    this.ring = null; // the photos all the way around, once they have loaded
+    this.tilted = null; // the photos from above and below, once they have loaded
+    this.images = []; // only for browsers without WebGL
 
     this.listeners = new Set(); // who to tell when new pictures arrive
-    this.first = this.loadFirst();
+    loadImage(`${FOLDER}${name}.webp`).then((image) => {
+      this.first = image;
+      this.tellListeners();
+    });
   }
 
   tellListeners() {
     this.listeners.forEach((listener) => listener());
   }
 
-  // One small picture, so there is something to see straight away
-  async loadFirst() {
-    const image = await loadImage(`${FOLDER}${this.name}.webp`);
-    if (image && !this.photos[0]) this.photos[0] = image;
-    this.tellListeners();
-  }
-
-  // The ring. It loads every 8th photo first, then every 4th, and so on.
-  // That way it can already turn (a little roughly) while the rest is loading
   loadRing() {
-    this.ring ??= this.first.then(async () => {
-      const open = await openPack(`${this.name}-ring.bin`);
-      for (const step of [8, 4, 2, 1]) {
-        const waiting = [];
-        for (let i = 0; i < this.count; i += step) {
-          if (this.depths[i]) continue;
-          waiting.push(
-            Promise.all([this.photos[i] ?? open(i * 2), open(i * 2 + 1)]).then(([photo, depth]) => {
-              if (!photo || !depth) return;
-              this.photos[i] = photo;
-              this.depths[i] = depth;
-            })
-          );
-        }
-        await Promise.all(waiting);
-        this.tellListeners();
-      }
+    this.ringRequest ??= openPack(`${this.name}-ring.bin`).then((pack) => {
+      this.ring = pack;
+      this.tellListeners();
     }).catch(() => {
-      this.ring = undefined; // it failed, so the next call may try again
+      this.ringRequest = undefined; // it failed, so the next call may try again
     });
-    return this.ring;
+    return this.ringRequest;
   }
 
   // The photos from above and below. Only needed once you tip an object over
   loadTilted() {
-    this.tilted ??= openPack(`${this.name}-tilted.bin`).then(async (open) => {
-      await Promise.all(
-        this.tiltedAngles.map(async (_, i) => {
-          const [photo, depth] = await Promise.all([open(i * 2), open(i * 2 + 1)]);
-          if (!photo || !depth) return;
-          this.tiltedPhotos[i] = photo;
-          this.tiltedDepths[i] = depth;
-        })
-      );
-      this.tiltedReady = true;
+    this.tiltedRequest ??= openPack(`${this.name}-tilted.bin`).then((pack) => {
+      this.tilted = pack;
       this.tellListeners();
     }).catch(() => {
-      this.tilted = undefined;
+      this.tiltedRequest = undefined;
     });
-    return this.tilted;
+    return this.tiltedRequest;
+  }
+
+  // Without WebGL there is nothing between two photos. This gives back the one nearest to an angle
+  getNearest(angle) {
+    const wanted = ((Math.round((angle / 360) * this.count) % this.count) + this.count) % this.count;
+    if (this.ring && this.images[wanted] === undefined) {
+      this.images[wanted] = null; // it is on its way
+      const address = URL.createObjectURL(this.ring.getPhoto(wanted));
+      loadImage(address).then((image) => {
+        URL.revokeObjectURL(address);
+        this.images[wanted] = image;
+        this.tellListeners();
+      });
+    }
+    return this.images[wanted];
   }
 }
 

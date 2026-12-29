@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 import main
+from assistant import clean_reply
 from models import Base, Meal, StudySession, Targets, Todo, WorkoutSet
 
 TODAY = date.today().isoformat()
@@ -52,6 +53,24 @@ class PretendApp(unittest.TestCase):
     def count(self, table):
         with Session(self.engine) as db:
             return db.query(table).count()
+
+
+class TipTest(PretendApp):
+    def ask(self, reply, actions=()):
+        with patch("assistant.ask_groq", return_value=(reply, list(actions))):
+            return self.client.post("/tip", json={"part": "food"})
+
+    def test_gives_a_tip_and_never_saves(self):
+        answer = self.ask("Eat some paneer, because you have no protein yet.", [MEAL])
+        self.assertEqual(answer.json(), {"tip": "Eat some paneer, because you have no protein yet."})
+        self.assertEqual(self.count(Meal), 0)
+
+    def test_leaves_out_a_made_up_number(self):
+        answer = self.ask("You had 999 calories. Eat dinner early.")
+        self.assertEqual(answer.json(), {"tip": "Eat dinner early."})
+
+    def test_an_unknown_page_is_refused(self):
+        self.assertEqual(self.client.post("/tip", json={"part": "news"}).status_code, 422)
 
 
 class AssistantTest(PretendApp):
@@ -260,6 +279,11 @@ class AssistantTest(PretendApp):
         reply = "Did you mean the 320 calories one? Did you know paneer has 18 g protein?"
         self.assertNotIn("320", self.send({"reply": reply, "actions": []}).json()["reply"])
         self.assertNotIn("18 g", self.send({"reply": reply, "actions": []}).json()["reply"])
+
+    # At 22:18 this went wrong: the 18 of the time was taken for "18 calories"
+    def test_the_time_is_not_a_number_of_calories(self):
+        summary = "Now: Tuesday 2026-12-29, 22:18\nCalories today: 500 cal (no target)"
+        self.assertEqual(clean_reply("Paneer has 18 g protein. You had 500 cal.", summary), "You had 500 cal.")
 
     def test_normal_talk_gets_a_normal_reply(self):
         answer = self.send({"reply": "Hi! You have a CN lab today.", "actions": []}, "Hi").json()

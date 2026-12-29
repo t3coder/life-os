@@ -3,7 +3,6 @@
   z-index: 5;
   inset: 0;
   overflow: hidden;
-  transition: --part 0.25s; /* the colour of the next part fades in */
 }
 
 .part-page[hidden] {
@@ -195,7 +194,18 @@
 .float {
   position: absolute;
   inset: 0;
-  animation: float 6s ease-in-out infinite;
+  animation: float 6s ease-in-out 4;
+}
+
+/* Floating keeps the computer busy, so it rests after 4 times. Stage.js starts it again when you move.
+   It also stops while the object is small on a dashboard, or while Settings lies on top */
+.float.is-resting {
+  animation: none;
+}
+
+.big-object.is-small .float,
+[inert] .float {
+  animation-play-state: paused;
 }
 
 @keyframes float {

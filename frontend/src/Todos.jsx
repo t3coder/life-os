@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { API } from "./api.js";
-import { sayDay } from "./dates.js";
+import { daysUntil, sayDay } from "./dates.js";
 import LongList from "./LongList.jsx";
 import RemoveButton from "./RemoveButton.jsx";
 import { useLog } from "./useLog.js";
 
 // Everything else you want to do today. The top 3 is for what matters most, and this list can be long
 function Todos({ today }) {
-  const { items, loading, saving, error, addItem, updateItem, removeItem } = useLog(`${API}/todos`);
+  const { items, showAll, loading, saving, error, addItem, updateItem, removeItem } = useLog(`${API}/todos`);
   const [text, setText] = useState("");
 
   // The older ones you ticked just now. They stay in the list, so you can still untick them
@@ -27,6 +27,8 @@ function Todos({ today }) {
 
   function handleTick(todo) {
     setJustTicked((ids) => [...ids, todo.id]);
+    // The backend leaves out what is older than a month and done, and this one has to stay
+    if (daysUntil(todo.date, today) < -28) showAll();
     updateItem(todo.id, { done: !todo.done });
   }
 

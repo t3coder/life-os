@@ -12,6 +12,7 @@
 //
 // It runs on the graphics card (WebGL), because it moves about 60,000 points for every photo.
 
+import { wake } from "./frames.js";
 import { RAD, combine, dot, flip, rotateZ, turnDirection } from "./rotation.js";
 
 // ---------- Programs for the graphics card (written in GLSL) ----------
@@ -162,38 +163,31 @@ const MIX_TILTED_PIXEL = `
 
 // ---------- Choosing the photos ----------
 
+// The direction from the object to the camera, which looked down "height" degrees
+const getCamera = (height) => [0, -Math.cos(height * RAD), Math.sin(height * RAD)];
+
+// Both ways of choosing get two functions:
+//   isReady(index, isTilted): is this photo on the graphics card?
+//   want(index, isTilted): bring it there, because it is needed now or soon
+
 // Turning on the spot: the photo just before this angle, and the one just after
-function chooseFromRing(set, position, isReady) {
-  const { count, angles, depths } = set;
+function chooseFromRing(set, position, isReady, want) {
+  const { count, angles } = set;
+  const around = (n) => ((n % count) + count) % count;
   const whole = Math.floor(position);
-  let first = ((whole % count) + count) % count;
-  let second = (first + 1) % count;
-  let share = position - whole; // 0 is all the first photo, 1 is all the second
+  want(around(whole));
+  want(around(whole + 1));
 
-  // While an object flies, don't stop to copy a new photo to the graphics card.
-  // Use the ones that are already there, if they are close enough
-  if (isReady && !(isReady(first) && isReady(second))) {
-    const even = first - (first % 2);
-    if (isReady(even) && isReady((even + 2) % count)) {
-      share = (first - even + share) / 2;
-      first = even;
-      second = (even + 2) % count;
-    }
-  }
+  // Is one of the two still on its way? Then use the nearest ones that are ready
+  let before = whole;
+  let after = whole + 1;
+  while (!isReady(around(before)) && after - before <= 8) before -= 1;
+  while (!isReady(around(after)) && after - before <= 8) after += 1;
+  if (after - before > 8) return null; // too far apart to make one picture of them
 
-  // Still loading: use the nearest photos that have arrived
-  if (!depths[first] || !depths[second]) {
-    const step = [2, 4, 8].find((n) => {
-      const before = first - (first % n);
-      return depths[before] && depths[(before + n) % count];
-    });
-    if (!step) return null;
-    const before = first - (first % step);
-    share = (first - before + share) / step;
-    first = before;
-    second = (before + step) % count;
-  }
-
+  const share = (position - before) / (after - before); // 0 is all the first photo, 1 is all the second
+  const first = around(before);
+  const second = around(after);
   return [
     { layer: 0, index: first, tilted: false, angle: angles[first], share: 1 - share, difference: 0 },
     { layer: 1, index: second, tilted: false, angle: angles[second], share: share, difference: 0 },
@@ -202,45 +196,54 @@ function chooseFromRing(set, position, isReady) {
 
 // Tipped over: the 3 photos taken nearest to this side, and more from all around to fill in
 // what those can't see
-function chooseTilted(set, rotation, toCamera, most) {
-  // Which side of the object faces the camera, now and in each photo
-  const side = turnDirection(flip(rotation), toCamera);
-  const choices = [];
-  function consider(angle, index, tilted) {
-    const photoSide = turnDirection(flip(angle), toCamera);
-    const difference = Math.acos(Math.min(1, dot(side, photoSide))) + 0.002; // +0.002: never divide by 0
-    choices.push({ index, tilted, angle, photoSide, difference });
-  }
-  set.angles.forEach((angle, i) => set.depths[i] && consider(angle, i, false));
-  set.tiltedAngles.forEach((angle, i) => set.tiltedDepths[i] && consider(angle, i, true));
-  if (choices.length < 4) return null;
-  choices.sort((a, b) => a.difference - b.difference);
+function chooseTilted(set, rotation, toCamera, most, isReady, want) {
+  const best = chooseFrom(() => true, 8);
+  best.forEach((photo) => want(photo.index, photo.tilted));
+  // Is one of them still on its way? Then choose again, from the photos that are ready
+  return best.every((photo) => isReady(photo.index, photo.tilted)) ? best : chooseFrom(isReady, 0);
 
-  // The nearer a photo is, the more it counts. A photo counts for nothing at the moment it gets
-  // swapped for another one, so you never see it change
-  const furthest = 1 / choices[3].difference;
-  const near = choices.slice(0, 3);
-  near.forEach((photo) => (photo.share = (1 / photo.difference - furthest) ** 2 + 0.0000001));
-  const total = near[0].share + near[1].share + near[2].share;
-  near.forEach((photo) => (photo.share /= total));
+  // canUse says which photos may be chosen. "early" is how many of the nearest ones to get ready already
+  function chooseFrom(canUse, early) {
+    // Which side of the object faces the camera, now and in each photo
+    const side = turnDirection(flip(rotation), toCamera);
+    const choices = [];
+    function consider(angle, index, tilted) {
+      const photoSide = turnDirection(flip(angle), toCamera);
+      const difference = Math.acos(Math.min(1, dot(side, photoSide))) + 0.002; // +0.002: never divide by 0
+      choices.push({ index, tilted, angle, photoSide, difference });
+    }
+    set.angles.forEach((angle, i) => canUse(i, false) && consider(angle, i, false));
+    set.tiltedAngles.forEach((angle, i) => canUse(i, true) && consider(angle, i, true));
+    if (choices.length < 4) return null;
+    choices.sort((a, b) => a.difference - b.difference);
+    choices.slice(0, early).forEach((photo) => want(photo.index, photo.tilted));
 
-  // The fillers: look around the point we are looking from, like at a clock face, and take the 2
-  // nearest photos from each direction. Those 2 share one layer. They count for so little that they
-  // only show where the 3 near photos have nothing
-  near.forEach((photo, i) => (photo.layer = i));
-  const right = turnDirection(flip(rotation), [1, 0, 0]);
-  const up = turnDirection(flip(rotation), [0, toCamera[2], -toCamera[1]]);
-  const directions = most - near.length;
-  const taken = Array(directions).fill(0);
-  for (const photo of choices.slice(3)) {
-    if (photo.difference > 80 * RAD) break;
-    const clock = Math.atan2(dot(photo.photoSide, up), dot(photo.photoSide, right)) / (2 * Math.PI) + 0.5;
-    const direction = Math.floor(clock * directions) % directions;
-    if (taken[direction] === 2) continue;
-    near.push({ ...photo, share: 0.00001, layer: 3 + direction, isSecond: taken[direction] === 1 });
-    taken[direction] += 1;
+    // The nearer a photo is, the more it counts. A photo counts for nothing at the moment it gets
+    // swapped for another one, so you never see it change
+    const furthest = 1 / choices[3].difference;
+    const near = choices.slice(0, 3);
+    near.forEach((photo) => (photo.share = (1 / photo.difference - furthest) ** 2 + 0.0000001));
+    const total = near[0].share + near[1].share + near[2].share;
+    near.forEach((photo) => (photo.share /= total));
+
+    // The fillers: look around the point we are looking from, like at a clock face, and take the 2
+    // nearest photos from each direction. Those 2 share one layer. They count for so little that they
+    // only show where the 3 near photos have nothing
+    near.forEach((photo, i) => (photo.layer = i));
+    const right = turnDirection(flip(rotation), [1, 0, 0]);
+    const up = turnDirection(flip(rotation), [0, toCamera[2], -toCamera[1]]);
+    const directions = most - near.length;
+    const taken = Array(directions).fill(0);
+    for (const photo of choices.slice(3)) {
+      if (photo.difference > 80 * RAD) break;
+      const clock = Math.atan2(dot(photo.photoSide, up), dot(photo.photoSide, right)) / (2 * Math.PI) + 0.5;
+      const direction = Math.floor(clock * directions) % directions;
+      if (taken[direction] === 2) continue;
+      near.push({ ...photo, share: 0.00001, layer: 3 + direction, isSecond: taken[direction] === 1 });
+      taken[direction] += 1;
+    }
+    return near;
   }
-  return near;
 }
 
 // ---------- The painter ----------
@@ -254,18 +257,25 @@ function createPainter() {
   // Tipping over needs 2 pictures for each layer, and pictures that hold a distance
   if (gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) < LAYERS * 2 || !gl.getExtension("WEBGL_depth_texture")) return null;
 
-  function createProgram(pointCode, pixelCode) {
+  // Making a program takes a while. The browser does that in the background, until finishProgram asks for it
+  function startProgram(pointCode, pixelCode) {
     const program = gl.createProgram();
     for (const [type, code] of [[gl.VERTEX_SHADER, pointCode], [gl.FRAGMENT_SHADER, pixelCode]]) {
       const shader = gl.createShader(type);
       gl.shaderSource(shader, code);
       gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
       gl.attachShader(program, shader);
     }
     gl.bindAttribLocation(program, 0, "point");
     gl.linkProgram(program);
+    return program;
+  }
 
+  function finishProgram(program) {
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      const problems = gl.getAttachedShaders(program).map((shader) => gl.getShaderInfoLog(shader));
+      throw new Error([gl.getProgramInfoLog(program), ...problems].join(" "));
+    }
     // Where each "uniform" (a setting we send along) lives inside the program
     const settings = {};
     const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS);
@@ -276,9 +286,21 @@ function createPainter() {
     return { program, settings };
   }
 
-  const bend = createProgram(BEND_POINT, BEND_PIXEL);
-  const mix = createProgram(MIX_POINT, MIX_PIXEL);
-  const mixTilted = createProgram(MIX_POINT, MIX_TILTED_PIXEL);
+  const started = [startProgram(BEND_POINT, BEND_PIXEL), startProgram(MIX_POINT, MIX_PIXEL)];
+  const [bend, mix] = started.map(finishProgram);
+
+  // The program for tipping over is a big one, so nothing waits for it. Gives back true once it is ready
+  // Some browsers can't tell if it is ready. Then they make it right away, and so does mustWait
+  const background = gl.getExtension("KHR_parallel_shader_compile");
+  let startedTilted = null;
+  let mixTilted = null;
+  function hasTiltedProgram(mustWait = !background) {
+    startedTilted ??= startProgram(MIX_POINT, MIX_TILTED_PIXEL);
+    if (!mixTilted && (mustWait || gl.getProgramParameter(startedTilted, background.COMPLETION_STATUS_KHR))) {
+      mixTilted = finishProgram(startedTilted);
+    }
+    return mixTilted !== null;
+  }
 
   // Two triangles that cover the whole picture, for the mixing step
   const square = gl.createBuffer();
@@ -329,41 +351,143 @@ function createPainter() {
     const format = isDepth ? gl.LUMINANCE : gl.RGBA; // depth is one grey number for each pixel
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); // these two only count for a canvas. Photos have it done already
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !isDepth);
     gl.texImage2D(gl.TEXTURE_2D, 0, format, format, gl.UNSIGNED_BYTE, picture);
     setSampling(gl.LINEAR);
     return texture;
   }
 
+  // ---------- Bringing photos to the graphics card ----------
+  //
+  // Opening a photo takes a few milliseconds, and the page would stop for that long. So the browser
+  // opens them in the background, and until then the painter uses the photos that it has
+
   // The graphics card has little memory, so it only keeps the photos used most recently
   const isSmallDevice = Math.min(screen.width, screen.height) < 700 || (navigator.deviceMemory || 8) <= 4;
-  const most = isSmallDevice ? 64 : 150;
-  const onCard = new Map();
+  const mostBytes = (isSmallDevice ? 80 : 180) * 1024 * 1024;
+  const onCard = new Map(); // from "ball-ring-3" to its two textures
+  let bytesOnCard = 0;
+  let recent = []; // the names of the objects, the one used last comes first
+
+  const onTheirWay = new Set();
+  let queue = []; // photos to open, the last one goes first
+  let opening = 0;
+  let opened = []; // these are open, and wait to be copied
+
   const keyOf = (set, index, tilted) => `${set.name}-${tilted ? "tilted" : "ring"}-${index}`;
+
+  function want(set, index, tilted) {
+    const pack = tilted ? set.tilted : set.ring;
+    const key = keyOf(set, index, tilted);
+    if (!pack || onCard.has(key) || onTheirWay.has(key)) return;
+    onTheirWay.add(key);
+    queue.push({ key, set, photo: pack.getPhoto(index), depth: pack.getDepth(index) });
+    // You turned so fast that the oldest ones are not needed any more
+    queue.splice(0, queue.length - 40).forEach((old) => onTheirWay.delete(old.key));
+    openNext();
+  }
+
+  async function openNext() {
+    if (opening >= 6 || queue.length === 0) return;
+    opening += 1;
+    const next = queue.pop();
+    try {
+      const [photo, depth] = await Promise.all([
+        createImageBitmap(next.photo, { imageOrientation: "flipY", premultiplyAlpha: "premultiply" }),
+        createImageBitmap(next.depth, { imageOrientation: "flipY", premultiplyAlpha: "none" }),
+      ]);
+      opened.push({ ...next, photo, depth });
+      if (opened.length === 1) requestAnimationFrame(copySome);
+    } catch (error) {
+      // This browser can't do it. Then you see the photos as they are
+      console.warn("The objects can't turn smoothly in this browser:", error);
+      painter = null;
+      wake();
+    }
+    opening -= 1;
+    openNext();
+  }
+
+  // Copies photos for at most 4 milliseconds, so the page keeps moving smoothly
+  function copySome() {
+    const start = performance.now();
+    const changed = new Set();
+    while (opened.length > 0 && performance.now() - start < 4) {
+      const { key, set, photo, depth } = opened.shift();
+      const bytes = photo.width * photo.height * 4 + depth.width * depth.height;
+      onCard.set(key, { name: set.name, bytes, textures: [createTexture(photo, false), createTexture(depth, true)] });
+      bytesOnCard += bytes;
+      photo.close(); // free its memory
+      depth.close();
+      onTheirWay.delete(key);
+      changed.add(set);
+    }
+    if (opened.length > 0) requestAnimationFrame(copySome);
+    changed.forEach((set) => set.tellListeners());
+  }
+
+  function remove(key) {
+    const { textures, bytes } = onCard.get(key);
+    textures.forEach((texture) => gl.deleteTexture(texture));
+    onCard.delete(key);
+    bytesOnCard -= bytes;
+  }
 
   function getTextures(set, index, tilted) {
     const key = keyOf(set, index, tilted);
-    let textures = onCard.get(key);
-    if (textures) {
-      onCard.delete(key); // take it out and put it back, so it moves to the end of the queue
-      onCard.set(key, textures);
-      return textures;
+    const photo = onCard.get(key);
+    onCard.delete(key); // take it out and put it back, so it moves to the end of the queue
+    onCard.set(key, photo);
+    return photo.textures;
+  }
+
+  function remember(name) {
+    if (recent[0] !== name) recent = [name, ...recent.filter((other) => other !== name)];
+  }
+
+  // Gets the photos between two angles ready before they are needed. step 2 takes every second photo
+  function prepare(set, from, to, step = 1) {
+    remember(set.name);
+    const position = (angle) => (angle / 360) * set.count;
+    const last = Math.ceil(position(Math.max(from, to)) / step) * step;
+    for (let i = Math.floor(position(Math.min(from, to)) / step) * step; i <= last; i += step) {
+      want(set, ((i % set.count) + set.count) % set.count, false);
     }
-    const photo = tilted ? set.tiltedPhotos[index] : set.photos[index];
-    const depth = tilted ? set.tiltedDepths[index] : set.depths[index];
-    textures = [createTexture(photo, false), createTexture(depth, true)];
-    onCard.set(key, textures);
-    if (onCard.size > most) {
-      const [oldestKey, oldest] = onCard.entries().next().value;
-      oldest.forEach((texture) => gl.deleteTexture(texture));
-      onCard.delete(oldestKey);
+  }
+
+  // Can this object be tipped over right now? If not, this gets the photos for it ready
+  function canTilt(set, angle) {
+    let isReady = hasTiltedProgram();
+    if (!set.tilted) return false;
+    const { height } = set.camera;
+    chooseTilted(set, rotateZ(angle * RAD), getCamera(height), mostLayers, () => true, (index, tilted) => {
+      want(set, index, tilted);
+      isReady &&= onCard.has(keyOf(set, index, tilted));
+    });
+    return isReady;
+  }
+
+  // Frees the memory of the objects that are not on the screen, but keeps the last 3
+  function tidyUp(onScreen, isTilting) {
+    const others = recent.filter((name) => !onScreen.has(name));
+    recent = [...onScreen, ...others.slice(0, 3)];
+    hasTiltedProgram(); // this is a quiet moment, so a good one to start making it
+    for (const [key, { name }] of onCard) if (!recent.includes(name)) remove(key);
+    if (isTilting) return;
+    // Only tipping over needs more than 2 layers
+    for (const layer of layers.slice(2)) {
+      if (!layer.width) continue;
+      gl.deleteTexture(layer.texture);
+      gl.deleteTexture(layer.far);
+      layer.texture = layer.far = undefined;
+      layer.width = layer.height = 0;
     }
-    return textures;
   }
 
   // The layers to draw on. Each one holds one photo turned to the right angle, and how far away it is
   const layers = Array.from({ length: LAYERS }, () => ({ width: 0, height: 0 }));
+  const mostLayers = isSmallDevice ? 6 : LAYERS;
   let layerWidth = 0;
   let layerHeight = 0;
 
@@ -413,17 +537,25 @@ function createPainter() {
   // Draws an object on "target", a normal 2D canvas.
   // angle: how far it has turned, in degrees. tilt: the 3D rotation on top of that, or null.
   // Gives back false if it can't, because the photos aren't here yet
-  function paint(target, set, angle, tilt, isFlying) {
+  function paint(target, set, angle, tilt) {
     const { distance, size, height, lens, shape } = set.camera;
+    remember(set.name);
     const position = (angle / 360) * set.count;
     const turned = rotateZ(angle * RAD);
     const rotation = tilt ? combine(tilt, turned) : turned;
-    const toCamera = [0, -Math.cos(height * RAD), Math.sin(height * RAD)];
 
-    const isReady = isFlying ? (i) => onCard.has(keyOf(set, i, false)) : null;
-    const chosen = tilt ? chooseTilted(set, rotation, toCamera, isSmallDevice ? 6 : LAYERS) : chooseFromRing(set, position, isReady);
+    const isReady = (index, tilted) => onCard.has(keyOf(set, index, tilted));
+    const wantIt = (index, tilted) => want(set, index, tilted);
+    const chosen = tilt
+      ? chooseTilted(set, rotation, getCamera(height), mostLayers, isReady, wantIt)
+      : chooseFromRing(set, position, isReady, wantIt);
     if (!chosen) return false;
+    if (tilt) hasTiltedProgram(true);
     const textures = chosen.map((photo) => getTextures(set, photo.index, photo.tilted));
+    for (const key of onCard.keys()) {
+      if (bytesOnCard <= mostBytes) break;
+      remove(key); // the photos that weren't used for the longest time come first
+    }
 
     // Draw the layers 1.5 times bigger than needed, so the edges come out smooth
     const { width, height: tall } = target;
@@ -463,9 +595,11 @@ function createPainter() {
       // The graphics card reads the numbers column by column, so every rotation is flipped first
       gl.uniformMatrix3fv(bend.settings.turn, false, flip(combine(rotation, flip(photo.angle))));
       gl.uniformMatrix3fv(bend.settings.toObject, false, photo.angle);
-      // A photo that is almost at the right angle doesn't stretch, so hardly anything has to be cut
+      // A photo that is almost at the right angle doesn't stretch, so hardly anything has to be cut.
+      // In one from far away a small bump already sticks out like a hair, so there more is cut
       const degreesOff = photo.difference / RAD;
-      gl.uniform1f(bend.settings.steepest, 7 + 38 * Math.max(0, 1 - degreesOff / 4));
+      const steepest = Math.min(7, 1.6 / Math.sin(Math.min(photo.difference, 90 * RAD)));
+      gl.uniform1f(bend.settings.steepest, steepest + 38 * Math.max(0, 1 - degreesOff / 4));
       gl.drawElements(gl.TRIANGLE_STRIP, net.length, gl.UNSIGNED_SHORT, 0);
     });
 
@@ -506,12 +640,7 @@ function createPainter() {
     return true;
   }
 
-  // Copies a photo to the graphics card before it is needed
-  function prepare(set, index) {
-    if (set.photos[index] && set.depths[index]) getTextures(set, index, false);
-  }
-
-  return { canvas, paint, prepare, hasRoom: !isSmallDevice };
+  return { canvas, paint, prepare, canTilt, tidyUp };
 }
 
 // The whole page shares one painter. Browsers only allow a few of these
@@ -531,6 +660,7 @@ export function getPainter() {
     // A laptop that sleeps can lose the graphics card for a moment. Start again when that happens
     painter?.canvas.addEventListener("webglcontextlost", () => {
       painter = attempts < 4 ? undefined : null;
+      wake();
     });
   }
   return painter;

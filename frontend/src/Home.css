@@ -25,6 +25,17 @@
   pointer-events: auto;
 }
 
+.home-name {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.home-name b {
+  font-size: 20px;
+  font-weight: 600;
+}
+
 .bar-buttons {
   display: flex;
   gap: 8px;
