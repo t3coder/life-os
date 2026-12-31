@@ -152,7 +152,7 @@ export class Spinner {
   // Until they are here, it only turns
   canTilt() {
     this.photos.loadTilted();
-    return getPainter().canTilt(this.photos, this.angle);
+    return getPainter()?.canTilt(this.photos, this.angle) ?? false; // a phone can take the graphics away at any moment
   }
 
   // Slowly go back to standing straight

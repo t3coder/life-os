@@ -7,6 +7,7 @@
 import json
 import os
 import unittest
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from unittest.mock import patch
 
@@ -19,9 +20,13 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
+import accounts
+import ai_models
+import guard
 import main
+from accounts import UserSession
 from assistant import clean_reply
-from models import Base, Meal, StudySession, Targets, Todo, WorkoutSet
+from models import Base, Meal, StudySession, Targets, Todo, User, WorkoutSet
 
 TODAY = date.today().isoformat()
 RealClient = httpx.Client
@@ -31,6 +36,17 @@ MEAL = {"type": "meal", "data": {"date": TODAY, "meal_type": "lunch", "descripti
 TODO = {"type": "todo", "data": {"text": "Buy milk", "date": TODAY}}
 
 
+# Everything that wants to go to the internet goes to answer(request) instead
+@contextmanager
+def pretend_internet(answer):
+    def pretend_client(**options):
+        return RealClient(transport=httpx.MockTransport(answer), **options)
+
+    ai_models.room_again.clear()
+    with patch("httpx.Client", pretend_client), patch("ai_models.client", pretend_client()):
+        yield
+
+
 # The app with an empty pretend database. test_voice.py uses it too
 class PretendApp(unittest.TestCase):
     def setUp(self):
@@ -38,13 +54,31 @@ class PretendApp(unittest.TestCase):
         self.engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
         Base.metadata.create_all(self.engine)
 
+        self.log_in_as(1, self.engine)
+        # The same things that a browser sends along from our own page
+        self.client = TestClient(main.app, headers={"Origin": "http://localhost:5173"})
+        self.groq_requests = []
+        for limit in (*accounts.ALL_LIMITS, accounts.asks, guard.MOST_REQUESTS, main.imports, main.news_limit):
+            limit.tries.clear()
+
+    # From here on every request is from this user, without a password. test_accounts.py tests the real login
+    def log_in_as(self, user_id, engine):
+        with Session(engine) as db:
+            if db.get(User, user_id) is None:
+                db.add(User(id=user_id, email=f"{user_id}@test.com", password_hash="", created_at=datetime.now(timezone.utc)))
+                db.commit()
+
         def get_test_db():
-            with Session(self.engine) as db:
+            with UserSession(engine, user_id) as db:
                 yield db
 
-        main.app.dependency_overrides[main.get_db] = get_test_db
-        self.client = TestClient(main.app)
-        self.groq_requests = []
+        def get_open_test_db():
+            with Session(engine) as db:
+                yield db
+
+        main.app.dependency_overrides |= {
+            main.get_db: get_test_db, main.get_open_db: get_open_test_db, main.get_user_id: lambda: user_id,
+        }
 
     def tearDown(self):
         main.app.dependency_overrides.clear()
@@ -56,14 +90,17 @@ class PretendApp(unittest.TestCase):
 
 
 class TipTest(PretendApp):
-    def ask(self, reply, actions=()):
-        with patch("assistant.ask_groq", return_value=(reply, list(actions))):
+    def ask(self, tip):
+        with patch("assistant.ask_json", return_value={"tip": tip}) as self.asked:
             return self.client.post("/tip", json={"part": "food"})
 
-    def test_gives_a_tip_and_never_saves(self):
-        answer = self.ask("Eat some paneer, because you have no protein yet.", [MEAL])
+    def test_gives_a_tip_with_a_short_question(self):
+        answer = self.ask("Eat some paneer, because you have no protein yet.")
         self.assertEqual(answer.json(), {"tip": "Eat some paneer, because you have no protein yet."})
-        self.assertEqual(self.count(Meal), 0)
+        models, messages, shape, _ = self.asked.call_args.args
+        self.assertEqual(models[0], "openai/gpt-oss-20b")
+        self.assertEqual(list(shape["properties"]), ["tip"])  # so there is no way to save something
+        self.assertLess(sum(len(message["content"]) for message in messages), 2500)
 
     def test_leaves_out_a_made_up_number(self):
         answer = self.ask("You had 999 calories. Eat dinner early.")
@@ -89,10 +126,7 @@ class AssistantTest(PretendApp):
                 return groq
             return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(groq)}}]})
 
-        def pretend_client(**options):
-            return RealClient(transport=httpx.MockTransport(answer), **options)
-
-        with patch("httpx.Client", pretend_client):
+        with pretend_internet(answer):
             return self.client.post("/assistant", json={"message": message, "history": list(history), "voice": voice})
 
     # ---------- Actions ----------
@@ -221,7 +255,7 @@ class AssistantTest(PretendApp):
         self.assertEqual(answer["reply"], "How long did you sleep?")
 
     def test_reply_keeps_real_numbers_and_drops_made_up_ones(self):
-        with Session(self.engine) as db:
+        with UserSession(self.engine, 1) as db:
             db.add(Targets(id=1, protein_g=110))
             db.commit()
         reply = "You have 110 g protein left. You haven't logged a meal yet. Paneer has 18 g protein."
@@ -322,11 +356,11 @@ class AssistantTest(PretendApp):
 
     # ---------- Groq failing ----------
 
-    def test_groq_is_busy(self):
-        answer = self.send(httpx.Response(429, headers={"retry-after": "11.2"}))
-        self.assertEqual((answer.status_code, answer.json()["detail"]), (502, "AI is busy, try again in 12 seconds"))
-        answer = self.send(httpx.Response(429))
-        self.assertEqual(answer.json()["detail"], "AI is busy, try again in 20 seconds")
+    def test_every_model_is_full(self):
+        for headers, wait in (({"retry-after": "44.2"}, "45 seconds"), ({"retry-after": "600"}, "10 minutes"), ({}, "20 seconds")):
+            answer = self.send(httpx.Response(429, headers=headers))
+            text = f"pAI used up its free questions for now. It can answer again in {wait}"
+            self.assertEqual((answer.status_code, answer.json()["detail"]), (503, text))
 
     def test_groq_forgets_the_json(self):
         def error(written):

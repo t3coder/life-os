@@ -78,7 +78,7 @@ const BEND_PIXEL = `
     // Print the name on the back, between the shoulders, but only where the cloth is orange
     if (hasShirt > 0.5 && onObject.y > 0.0 && abs(onObject.x) < 0.17) {
       vec2 print = vec2(0.5 - onObject.x / 0.34, (onObject.z - 0.21) / 0.34);
-      if (print.y > 0.0 && print.y < 1.0 && color.r > color.b * 1.5) {
+      if (print.y > 0.0 && print.y < 1.0 && color.r > color.b * 1.5 && color.r > 0.4 * color.a) { // brown hair is darker
         float ink = texture2D(shirt, print).a * smoothstep(0.0, 0.03, onObject.y);
         color.rgb = mix(color.rgb, vec3(0.98, 0.96, 0.93) * min(1.0, color.r * 1.1), ink);
       }
@@ -581,7 +581,7 @@ function createPainter() {
     gl.uniform1i(bend.settings.photo, 0);
     gl.uniform1i(bend.settings.depthPhoto, 1);
     gl.uniform1i(bend.settings.shirt, 2);
-    gl.uniform1f(bend.settings.hasShirt, shirtTexture && set.name === "person" ? 1 : 0);
+    gl.uniform1f(bend.settings.hasShirt, shirtTexture && ["person", "woman"].includes(set.name) ? 1 : 0);
     gl.uniform1f(bend.settings.tilting, tilt ? 1 : 0);
     bindTexture(2, shirtTexture);
 

@@ -5,12 +5,11 @@
 # Groq, USDA and the database are all pretend here, so nothing real is used or saved
 
 import json
-from unittest.mock import patch
 
 import httpx
 from sqlalchemy.orm import Session
 
-from test_assistant import TODAY, AssistantTest, PretendApp, RealClient  # first, because it switches to the pretend database
+from test_assistant import TODAY, AssistantTest, PretendApp, pretend_internet  # first, because it switches to the pretend database
 from check_dishes import get_failed
 from dishes import DISH_LIST, DISHES, INGREDIENTS, find_sure, get_names
 from models import Meal
@@ -34,7 +33,7 @@ class PretendInternet(PretendApp):
                 return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps({"foods": foods})}}]})
             return httpx.Response(200, json={"foods": list(usda)})
 
-        with patch("httpx.Client", lambda **options: RealClient(transport=httpx.MockTransport(answer), **options)):
+        with pretend_internet(answer):
             return self.client.post("/food-lookup", json={"text": text})
 
     # "Poha, 150 g" for each food

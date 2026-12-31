@@ -6,6 +6,8 @@
 // all read that same clock, so they always move together.
 
 import { PARTS } from "../parts.js";
+import { getObject } from "../sportLooks.js";
+import { FOOTBALL } from "../summary.js";
 import { LESS_MOTION, onMove, wake } from "./frames.js";
 import { between, betweenSizes, gentle, limit } from "./motion.js";
 import { prepare } from "./preload.js";
@@ -38,6 +40,7 @@ export class Stage {
     this.spinner.visible = false;
 
     this.part = null; // the part that is open
+    this.sport = FOOTBALL; // your sport, because the object of Sports is different for each one
     this.jump = null; // the jump that is going on
     this.place = { x: 0, y: 0, size: 100 }; // where the object is now
     this.glowAt = { x: 0, y: 0 };
@@ -116,6 +119,14 @@ export class Stage {
     });
   }
 
+  // Another sport, so Sports gets another object. If you see it right now, the new one turns in
+  setSport(sport) {
+    this.sport = sport;
+    const { part, jump, spinner } = this;
+    if (part?.id !== "sports" || jump || spinner.photos?.name === getObject(part, sport)) return;
+    this.showObject(part, LESS_MOTION ? 0 : -70);
+  }
+
   startJump(kind, details) {
     this.jump = { kind, time: 0, startedAt: null, waited: 0, ...details };
     this.restingPlace = null;
@@ -123,9 +134,10 @@ export class Stage {
 
   showObject(part, angle) {
     const { spinner } = this;
-    spinner.show(part.object);
+    const object = getObject(part, this.sport);
+    spinner.show(object);
     spinner.standStraight();
-    prepare(part.object, angle, 0);
+    prepare(object, angle, 0);
     spinner.visible = true;
     spinner.speed = 0;
     spinner.own = 0;
@@ -175,7 +187,7 @@ export class Stage {
     }
     this.spinner.turn(direction * 20);
     this.words.dataset.motion = "out";
-    prepare(part.object, -direction * 35, 0);
+    prepare(getObject(part, this.sport), -direction * 35, 0);
     // On the dashboards the cards fade straight into the next ones (see PartPage.css)
     if (this.slideNumber > 0) {
       this.scrollToTop();
@@ -272,6 +284,7 @@ export class Stage {
       page.hidden = true;
       this.spinner.visible = false;
     } else {
+      this.setSport(this.sport); // it can have changed during the jump
       this.prepareNeighbours(part);
     }
   }
@@ -281,7 +294,7 @@ export class Stage {
     const place = PARTS.indexOf(part);
     for (const direction of [1, -1]) {
       const next = PARTS[place + direction];
-      if (next) prepare(next.object, -direction * 35, 0);
+      if (next) prepare(getObject(next, this.sport), -direction * 35, 0);
     }
   }
 

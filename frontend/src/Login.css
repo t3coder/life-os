@@ -1,0 +1,122 @@
+/* The login page: the 3D side on the left, the form on the right */
+.login {
+  --part: var(--color-today);
+  display: grid;
+  grid-template-columns: 1fr minmax(320px, 400px);
+  align-items: center;
+  gap: 56px;
+  height: 100dvh;
+  padding: 32px max(var(--edge), 50% - 520px); /* never wider than 1040 pixels */
+  overflow-y: auto; /* the page itself never scrolls, see body in index.css */
+}
+
+.login-side {
+  display: grid;
+  gap: 22px;
+  margin-block: auto;
+}
+
+.login h1 {
+  display: flex;
+  align-items: center;
+  gap: 0.32em;
+  margin-bottom: 10px;
+  font-size: 42px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.login h1 .logo {
+  height: 0.74em;
+}
+
+/* Only if the backend doesn't answer */
+.login-notice {
+  padding: 12px 14px;
+  border: 1px solid var(--part);
+  border-radius: var(--round);
+  background: color-mix(in oklab, var(--part) 10%, transparent);
+}
+
+.login-form {
+  display: grid;
+  gap: 14px;
+}
+
+.login-form label {
+  display: grid;
+  gap: 6px;
+  color: var(--dim);
+  font-size: 13px;
+}
+
+.login-form input {
+  width: 100%;
+  min-height: 46px;
+  font-size: 16px; /* smaller, and an iPhone zooms in when you type */
+}
+
+/* The quiet choices under the form */
+.login-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+
+.login-links:empty {
+  display: none;
+}
+
+.login-links button {
+  min-height: 44px;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* The page behind a link in an email has no 3D side */
+.link-page {
+  grid-template-columns: minmax(0, 400px);
+  justify-content: center;
+}
+
+.login-demo {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding-top: 22px;
+  border-top: 1px solid var(--border);
+}
+
+/* On a phone: the name, the 3D side, and then the form */
+@media (max-width: 760px) {
+  .login {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    align-items: start;
+    gap: 14px;
+    padding: 22px 20px 32px;
+  }
+
+  .login-side {
+    display: contents;
+  }
+
+  .login header {
+    order: -1;
+  }
+
+  .login h1 {
+    margin-bottom: 4px;
+    font-size: 32px;
+  }
+
+  .login-links {
+    margin-block: -8px;
+  }
+
+  .login-demo {
+    padding-top: 14px;
+  }
+}

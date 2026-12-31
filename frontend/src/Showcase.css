@@ -1,0 +1,154 @@
+/* The 3D side of the login page */
+.showcase {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+}
+
+.showcase-view {
+  position: relative;
+  width: 100%;
+  height: min(60dvh, 560px);
+}
+
+/* Whoever slides out of it fades at the edge */
+.showcase-window {
+  height: 100%;
+  overflow: hidden;
+  mask-image: linear-gradient(to right, transparent, #000 8% 92%, transparent);
+}
+
+/* The next one stands just outside, so there is no empty moment while they slide */
+.showcase-track {
+  display: flex;
+  height: 100%;
+  transform: translateX(calc(14% - var(--place) * 72%));
+  transition: transform 0.55s cubic-bezier(0.3, 0.8, 0.25, 1);
+}
+
+.showcase-track[hidden] {
+  display: none;
+}
+
+.showcase-stage {
+  display: grid;
+  flex: 0 0 100%;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+.showcase-stage.is-person {
+  position: relative;
+  flex-basis: 72%;
+}
+
+/* An object comes in with a small zoom. The man and the woman slide instead */
+.showcase-stage:not(.is-person) {
+  animation: showcase-in 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes showcase-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+/* The photos of the objects are square, and those of the man and the woman are 744 by 1200 */
+.showcase-stage .object3d {
+  height: 100%;
+  max-width: 100%;
+  aspect-ratio: 1;
+}
+
+.showcase-stage.is-person .object3d {
+  aspect-ratio: 744 / 1200;
+}
+
+.showcase-view .round-button {
+  position: absolute;
+  top: calc(50% - 22px);
+}
+
+.showcase-view .left {
+  left: 0;
+}
+
+.showcase-view .right {
+  right: 0;
+}
+
+.showcase-words {
+  font-variant-numeric: tabular-nums; /* so the words don't jump while it counts */
+  text-align: center;
+}
+
+.showcase-words b {
+  margin-right: 6px;
+  color: var(--part);
+  font-weight: 600;
+}
+
+.showcase-row {
+  display: flex;
+  max-width: 100%;
+}
+
+.showcase-row button {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 56px;
+  padding: 5px 7px 8px;
+  border-bottom: 2px solid transparent;
+  opacity: 0.6;
+  transition: opacity 0.15s, border-color 0.15s;
+}
+
+.showcase-row button:hover,
+.showcase-row button[aria-pressed="true"] {
+  opacity: 1;
+}
+
+.showcase-row button[aria-pressed="true"] {
+  border-color: var(--part);
+}
+
+.showcase-row img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transition: transform 0.2s;
+}
+
+.showcase-row button:hover img {
+  transform: translateY(-3px);
+}
+
+[data-motion="less"] .showcase-track,
+[data-motion="less"] .showcase-row img {
+  transition: none;
+}
+
+[data-motion="less"] .showcase-stage {
+  animation: none;
+}
+
+@media (max-width: 760px) {
+  .showcase {
+    gap: 8px;
+  }
+
+  .showcase-view {
+    height: 27dvh;
+    min-height: 170px;
+  }
+
+  .showcase-row button {
+    flex: 1 1 44px;
+    width: auto;
+    height: 48px;
+    padding: 4px 5px 7px;
+  }
+}

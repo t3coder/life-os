@@ -1,7 +1,7 @@
 // The parts of the app. Everything on the screen is built from this list: the labels, the boxes,
 // the tab bar and the pages. To add a part, start here.
 //
-// object: the 3D object (see object3d/photos.js)
+// object: the 3D object (see object3d/photos.js). Sports shows the one of your sport instead (sportLooks.js)
 // label:  where its label stands next to the person. top goes from 0 (his head) to 1 (his feet),
 //         and reach says how close the line comes to him
 // spot:   where the real thing is on him, in metres: right, back, up, and how big it is.

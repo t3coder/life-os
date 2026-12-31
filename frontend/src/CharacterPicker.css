@@ -1,0 +1,23 @@
+.characters {
+  display: flex;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+}
+
+.characters legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+.characters .chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 60px;
+  padding: 4px 16px 4px 8px;
+}
+
+.characters img {
+  height: 50px;
+}

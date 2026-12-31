@@ -3,12 +3,13 @@ import { formatMinutes, formatShortTime, getDay } from "./dates.js";
 import Object3D from "./object3d/Object3D.jsx";
 import { PARTS } from "./parts.js";
 import { NightsCard } from "./Sleep.jsx";
+import { getObject } from "./sportLooks.js";
 import { getSets, getStudyMinutes, getTotal } from "./summary.js";
 import { BigNumber } from "./Ticking.jsx";
 import { DueSoon, Exams, SoFar, TopThree } from "./Today.jsx";
 
 // Every part on one page: a tile for each part, today's work, and the last 7 days
-function Complete({ now, words, lists, onOpen }) {
+function Complete({ now, words, lists, sport, onOpen }) {
   const { sessions, workouts, played, meals, sleep, subjects, targets } = lists;
   const today = getDay(now);
 
@@ -22,7 +23,7 @@ function Complete({ now, words, lists, onOpen }) {
             className="card tile"
             onClick={() => onOpen(part, { view: 0 })}
           >
-            <Object3D name={part.object} />
+            <Object3D name={getObject(part, sport)} />
             <span>{part.name}</span>
             <b><BigNumber words={words[part.id]} /></b>
             <span className="dim">{words[part.id].label}</span>

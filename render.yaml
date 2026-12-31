@@ -1,0 +1,37 @@
+# How Render (render.com) runs the backend. The website itself is on Vercel, from the "frontend" folder.
+# The values with "sync: false" are secret, so Render asks for them and they are never in this file
+services:
+  - type: web
+    name: tracko-backend
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT --no-server-header --no-proxy-headers
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.7
+      - key: TZ # "today" must be today in India, and not in London
+        value: Asia/Kolkata
+      - key: DATABASE_URL
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      # Render makes these two up itself. Copy ORIGIN_SECRET to Vercel, so only the website can reach the backend
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ORIGIN_SECRET
+        generateValue: true
+      - key: GROQ_API_KEY
+        sync: false
+      - key: USDA_API_KEY
+        sync: false
+      - key: GNEWS_API_KEY
+        sync: false
+      # For emails. Tracko also works without these two, but then "Forgot password?" doesn't
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false

@@ -3,15 +3,17 @@
 # Everything here is one transaction: either all of it is saved, or nothing changes at all.
 # The tables themselves always stay. Only the rows in them come and go
 
+import json
 import math
 from datetime import date, datetime, time, timezone
+from pathlib import Path
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, inspect, select, text
 from sqlalchemy.exc import SQLAlchemyError
 
+from accounts import get_owned_tables
 from models import (
     Assignment,
-    Base,
     DailyTask,
     FootballSession,
     FunItem,
@@ -32,7 +34,7 @@ from sports import EFFORT_MET, FOOTBALL, add_football
 VERSION = 1  # of the file. Make it 2 if the file ever has to look different
 WORD = "RESET"  # what you must type before anything is deleted
 
-# What "Reset only one part" can delete. "everything" is every table, also the news
+# What "Reset only one part" can delete. "everything" is all of your own things
 PARTS = {
     "today": [DailyTask, Todo],
     "study": [Assignment, StudySession, Subject],
@@ -48,6 +50,8 @@ PARTS = {
 
 # Newer than the first backups. A file without them is still fine, and they are empty then
 NEW_TABLES = [Sport.__tablename__, MyFood.__tablename__]
+OLD_NEWS = "news_articles"  # older backups have it. It is left out now
+ONE_ROW = [Settings.__tablename__, Targets.__tablename__]  # everybody has one row, and in the file its id is 1
 
 
 # The first name of Tracko. It stays in the files, so the backups you made before still work
@@ -59,8 +63,18 @@ class BackupFailed(Exception):
     pass
 
 
-def get_tables():
-    return Base.metadata.sorted_tables
+# Every table with personal things. Not the news, because that is the same for everybody
+get_tables = get_owned_tables
+
+
+# user_id is not in the file. So you can also import your backup in another account
+def get_columns(table):
+    return [column for column in table.c if column.name != "user_id"]
+
+
+# These core statements don't go through UserSession the way queries do, so they say it themselves
+def is_mine(table, db):
+    return table.c.user_id == db.user_id
 
 
 # "sleep_logs" to "sleep logs"
@@ -81,18 +95,41 @@ def write_value(value):
 
 
 def export_data(db):
+    tables = {}
+    for table in get_tables():
+        rows = db.execute(select(*get_columns(table)).where(is_mine(table, db)).order_by(table.c.id)).mappings()
+        tables[table.name] = [{name: write_value(value) for name, value in row.items()} for row in rows]
+    for one in ONE_ROW:
+        for row in tables[one]:
+            row["id"] = 1
     return {
         "app": APP,
         "version": VERSION,
         "exported_at": datetime.now(timezone.utc).isoformat(),
-        "tables": {
-            table.name: [
-                {name: write_value(value) for name, value in row.items()}
-                for row in db.execute(select(table).order_by(table.c.id)).mappings()
-            ]
-            for table in get_tables()
-        },
+        "tables": tables,
     }
+
+
+# Runs once, just before the tables get users (add_users in database.py). It writes everything to a file
+# in backend/backups, the same kind of file as "Export everything". If that fails, the backend doesn't start,
+# and then nothing in the database has changed
+def save_before_accounts(engine, folder=Path(__file__).parent / "backups"):
+    look = inspect(engine)
+    names = [table.name for table in get_tables() if look.has_table(table.name)]
+    if not names or any(column["name"] == "user_id" for column in look.get_columns(names[0])):
+        return None  # an empty database, or it has users already
+    tables = {table.name: [] for table in get_tables()}
+    with engine.connect() as connection:
+        for name in names:
+            rows = connection.execute(text(f"SELECT * FROM {name} ORDER BY id")).mappings()
+            tables[name] = [{key: write_value(value) for key, value in row.items()} for row in rows]
+    now = datetime.now(timezone.utc)
+    content = {"app": APP, "version": VERSION, "exported_at": now.isoformat(), "tables": tables}
+    folder.mkdir(exist_ok=True)
+    file = folder / f"before-accounts-{now:%Y-%m-%d-%H%M%S}.json"
+    file.write_text(json.dumps(content, ensure_ascii=False, indent=1), encoding="utf-8")
+    json.loads(file.read_text(encoding="utf-8"))  # it can really be read again
+    return file
 
 
 # ---------- Checking a file ----------
@@ -133,12 +170,13 @@ def read_value(kind, value):
 def read_row(table, row, place):
     if not isinstance(row, dict):
         raise BackupFailed(f"{place} isn't right")
+    names = [column.name for column in get_columns(table)]
     for name in row:
-        if name not in table.c:
+        if name not in names:
             raise BackupFailed(f"{place} has something that Tracko doesn't know: {str(name)[:40]}")
 
     values = {}
-    for column in table.c:
+    for column in get_columns(table):
         value = row.get(column.name)  # a newer column can be missing in an older file
         if value is None:
             if column.server_default is not None and column.name not in row:
@@ -167,7 +205,7 @@ def read_file(file):
 
     tables = {table.name: table for table in get_tables()}
     for name in file["tables"]:
-        if name not in tables:
+        if name not in tables and name != OLD_NEWS:
             raise BackupFailed(f"This backup has a list that Tracko doesn't know: {str(name)[:40]}")
 
     result = {}
@@ -178,12 +216,11 @@ def read_file(file):
         result[name] = [read_row(table, row, f"{say_table(table)}, number {n}") for n, row in enumerate(rows, 1)]
 
         # No two rows can have the same id, and for example no two subjects the same name
-        for column in table.c:
-            if column.primary_key or column.unique:
-                values = [row[column.name] for row in result[name]]
-                if len(values) != len(set(values)):
-                    raise BackupFailed(f"{say_table(table)}: the same {column.name} is in it twice")
-        if table in (Settings.__table__, Targets.__table__) and any(row["id"] != 1 for row in result[name]):
+        for column in ("id", "name") if name == Subject.__tablename__ else ("id",):
+            values = [row[column] for row in result[name]]
+            if len(values) != len(set(values)):
+                raise BackupFailed(f"{say_table(table)}: the same {column} is in it twice")
+        if name in ONE_ROW and any(row["id"] != 1 for row in result[name]):
             raise BackupFailed(f"{say_table(table)}: there can only be one, with id 1")
     check_sports(result)
     names = {row["name"].lower() for row in result["my_foods"]}
@@ -207,11 +244,11 @@ def check_sports(rows):
 
 # Football is always in the sports, so on its own it doesn't count
 def has_data(db):
-    others = select(func.count()).select_from(Sport).where(Sport.name != FOOTBALL)
-    return any(
-        db.scalar(others if table is Sport.__table__ else select(func.count()).select_from(table))
-        for table in get_tables()
-    )
+    def count(table):
+        rows = select(func.count()).select_from(table).where(is_mine(table, db))
+        return db.scalar(rows.where(table.c.name != FOOTBALL) if table is Sport.__table__ else rows)
+
+    return any(count(table) for table in get_tables())
 
 
 # What the page shows before you import
@@ -229,35 +266,24 @@ def check_file(file, db):
 # Puts everything from the file in the database, in the place of what is there now
 def import_data(file, replace, db):
     rows = read_file(file)
+    db.wait_for_turn()
     if not replace and has_data(db):
         raise BackupFailed("There is data in Tracko already, and importing replaces it")
     try:
-        for table in reversed(get_tables()):
-            db.execute(table.delete())
         for table in get_tables():
-            if rows[table.name]:
-                db.execute(table.insert(), rows[table.name])
-        for table in get_tables():
-            move_counter(table, db)
+            db.execute(table.delete().where(is_mine(table, db)))
+            # Every row gets a new id, because somebody else can have the old one. They stay in the same order
+            mine = [{**row, "user_id": db.user_id} for row in sorted(rows[table.name], key=lambda row: row["id"])]
+            for row in mine:
+                del row["id"]
+            if mine:
+                db.execute(table.insert(), mine)
         add_football(db)  # if the file didn't have it
         db.commit()
     except SQLAlchemyError:
         db.rollback()
         raise BackupFailed("The database could not save this file, so nothing changed")
     return sum(len(some) for some in rows.values())
-
-
-# PostgreSQL counts the ids itself. After an import it must go on after the highest one,
-# or your next meal would get an id that is taken. The counter never goes back
-def move_counter(table, db):
-    if db.get_bind().dialect.name != "postgresql":
-        return
-    highest = db.scalar(select(func.max(table.c.id)))
-    if highest:
-        db.execute(
-            text("SELECT setval(CAST(:counter AS regclass), greatest(nextval(CAST(:counter AS regclass)), :highest))"),
-            {"counter": f"{table.name}_id_seq", "highest": highest},
-        )
 
 
 # Deletes all rows of one part, or of everything. The word is checked here too, and not only on the page
@@ -270,9 +296,10 @@ def reset_data(word, part, db):
         tables = [model.__table__ for model in PARTS[part]]
     else:
         raise BackupFailed("Tracko doesn't know that part. Nothing was deleted")
+    db.wait_for_turn()
     try:
         stays = db.query(Sport).filter(Sport.name == FOOTBALL).count() if Sport.__table__ in tables else 0
-        deleted = sum(db.execute(table.delete()).rowcount for table in reversed(tables))
+        deleted = sum(db.execute(table.delete().where(is_mine(table, db))).rowcount for table in tables)
         add_football(db)  # the first sport always stays
         db.commit()
     except SQLAlchemyError:

@@ -4,12 +4,15 @@
 // on the Food page, the number on the home page changes too
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { askBackend } from "./account.js";
 import { API } from "./api.js";
 import { showToast } from "./toast.js";
 
 // These get very long after a few years. So the page first asks for "/meals/recent", with only the last
 // weeks and how many older ones there are (backend/recent.py). "Show more" loads the rest
 const LONG_LISTS = ["study-sessions", "workout-sets", "meals", "sleep", "tasks", "todos"].map((name) => `${API}/${name}`);
+
+const getPath = (url) => url.slice(API.length); // "http://.../meals" to "/meals"
 
 const lists = new Map(); // from a url to its list
 
@@ -59,7 +62,7 @@ export function reload(url) {
 async function load(url, list) {
   const isShort = LONG_LISTS.includes(url) && !list.wantsAll;
   try {
-    const res = await fetch(isShort ? `${url}/recent` : url);
+    const res = await askBackend(getPath(isShort ? `${url}/recent` : url));
     if (!res.ok) throw new Error("Request failed");
     const answer = await res.json();
     const { items, older, ...about } = isShort ? answer : { items: answer, older: 0 };
@@ -111,7 +114,7 @@ export function useLog(url) {
     setSaving(true);
     setSaveError("");
     try {
-      const res = await fetch(url + path, {
+      const res = await askBackend(getPath(url + path), {
         method: method,
         headers: { "Content-Type": "application/json" },
         body: body ? JSON.stringify(body) : undefined,

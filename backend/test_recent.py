@@ -6,9 +6,8 @@
 
 from datetime import date, datetime, time, timedelta
 
-from sqlalchemy.orm import Session
-
 from test_assistant import PretendApp  # first, because it switches to the pretend database
+from accounts import UserSession
 from models import DailyTask, Meal, SleepLog, StudySession, Todo, WorkoutSet
 from recent import DAYS, ROWS
 
@@ -40,7 +39,7 @@ def make_study(days):
 
 class RecentTest(PretendApp):
     def add(self, rows):
-        with Session(self.engine) as db:
+        with UserSession(self.engine, 1) as db:
             db.add_all(rows)
             db.commit()
 

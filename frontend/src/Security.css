@@ -1,0 +1,96 @@
+/* The Security card in Settings */
+.security {
+  scroll-margin-top: 88px;
+}
+
+.security-line {
+  display: grid;
+  gap: 14px;
+}
+
+.security-line + .security-line {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+/* The name and the button on one line, and the words under them */
+.security-top {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 16px;
+}
+
+.security-top p {
+  grid-column: 1;
+}
+
+.security-top .chip {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+}
+
+.security-state {
+  margin-left: 8px;
+  color: var(--dim);
+  font-weight: 400;
+}
+
+.security-more {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+  padding-bottom: 8px;
+}
+
+.security-more > .form,
+.security-more > .rows {
+  width: 100%;
+}
+
+.security-more > .form {
+  max-width: 640px;
+}
+
+.security-setup {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+.security-squares {
+  width: 208px;
+  border-radius: var(--round);
+}
+
+.security-secret {
+  font-size: 15px;
+  letter-spacing: 0.06em;
+  overflow-wrap: anywhere;
+}
+
+.security-codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px 20px;
+  width: min(100%, 520px);
+  list-style: none;
+}
+
+.security-codes code {
+  font-size: 16px;
+}
+
+/* Hide the screen (hideScreen.js): only the colour of the page is left */
+[data-hidden] body::after {
+  content: "";
+  position: fixed;
+  z-index: 99;
+  inset: 0;
+  background: var(--background);
+}
+
+.security .row b {
+  min-width: 0;
+  text-align: left;
+}

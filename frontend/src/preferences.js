@@ -8,7 +8,9 @@ import { useSyncExternalStore } from "react";
 const PREFERENCES = {
   look: { key: "look", start: "dark", options: ["dark", "light", "device"] }, // public/look.js reads these two
   lessMotion: { key: "less-motion", start: false },
-  shirt: { key: "shirt", start: { name: "RAJAT", number: "10" } },
+  hideScreen: { key: "hide-screen", start: false }, // cover the page while you are in another app
+  character: { key: "character", start: "person", options: ["person", "woman"] }, // who stands on the home page
+  shirt: { key: "shirt", start: { name: "TRACKO", number: "10" } },
   focusMinutes: { key: "focus-minutes", start: null, min: 1, max: 600 }, // null means no plan
   restSeconds: { key: "rest-seconds", start: 90, min: 15, max: 600 },
   sound: { key: "sound", start: true },
@@ -107,3 +109,4 @@ export function replacePreferences(saved = {}) {
 }
 
 export const forgetWorkout = () => localStorage.removeItem(WORKOUT);
+export const forgetTips = () => localStorage.removeItem("tips"); // the tips of pAI (TipCard.jsx)

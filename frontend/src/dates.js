@@ -75,3 +75,10 @@ export function formatTime(time) {
   const [hours, minutes] = time.split(":").map(Number);
   return `${hours % 12 || 12}:${String(minutes).padStart(2, "0")} ${hours < 12 ? "am" : "pm"}`;
 }
+
+// "2026-12-30T12:31:00Z" to "Today, 12:31 pm", for when something happened
+export function sayMoment(moment) {
+  const date = new Date(moment);
+  const clock = formatTime(`${date.getHours()}:${date.getMinutes()}`);
+  return `${sayDay(getDay(date), getDay(new Date()))}, ${clock}`;
+}

@@ -36,6 +36,12 @@
   font-weight: 600;
 }
 
+.demo-note {
+  margin: 0 auto 0 16px;
+  color: var(--dim);
+  font-size: 13px;
+}
+
 .bar-buttons {
   display: flex;
   gap: 8px;
@@ -340,6 +346,14 @@
     padding: 16px 18px 18px;
   }
 
+  /* Next to the date it would push the gear off the screen */
+  .demo-note {
+    position: absolute;
+    top: 60px;
+    left: 18px;
+    margin: 0;
+  }
+
   .home-bar::before {
     animation: none;
     inset: 0;
@@ -471,5 +485,23 @@
 
   .home-intro p {
     display: none;
+  }
+}
+
+/* A narrow phone: the date goes under the name, because they don't fit next to each other */
+@media (max-width: 384px) {
+  .home-name {
+    flex-direction: column;
+    gap: 0;
+    line-height: 1.25;
+  }
+
+  .home-name .date {
+    color: var(--dim);
+    font-size: 13px;
+  }
+
+  .demo-note {
+    top: 62px;
   }
 }

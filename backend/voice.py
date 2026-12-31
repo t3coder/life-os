@@ -2,16 +2,13 @@
 # The sound only stays in memory for a moment. It is never saved in a file or in the database
 
 import logging
-import os
 from difflib import get_close_matches
 
 import httpx
 
-from assistant import AssistantFailed, say_wait
+from ai_models import VOICE_MODELS, AllFull, AssistantBusy, AssistantFailed, post, say_wait
 from models import Subject, Workout, WorkoutSet
 
-GROQ_AUDIO_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
-VOICE_MODEL = "whisper-large-v3"
 MOST_BYTES = 5 * 1024 * 1024  # 5 MB
 
 # The kinds of sound that browsers record, and what a file with that sound is called
@@ -83,35 +80,30 @@ def is_unclear(part):
 # sound is the recording itself, and kind says what it is, for example "audio/webm".
 # Gives back what you said, or "" if it wasn't clear enough
 def write_down(sound, kind, db):
-    key = os.getenv("GROQ_API_KEY")
-    if not key:
-        raise AssistantFailed("GROQ_API_KEY is missing. Add it to backend/.env and restart the backend")
+    hint = make_prompt(db)
+
+    def make(model):
+        return {
+            "files": {"file": (FILE_NAMES[kind], sound, kind)},
+            "data": {
+                "model": model,
+                "language": "en",
+                "temperature": "0",
+                "response_format": "verbose_json",  # with how sure it is
+                "prompt": hint,
+            },
+        }
 
     try:
-        with httpx.Client(timeout=30) as client:
-            response = client.post(
-                GROQ_AUDIO_URL,
-                headers={"Authorization": f"Bearer {key}"},
-                files={"file": (FILE_NAMES[kind], sound, kind)},
-                data={
-                    "model": VOICE_MODEL,
-                    "language": "en",
-                    "temperature": "0",
-                    "response_format": "verbose_json",  # with how sure it is
-                    "prompt": make_prompt(db),
-                },
-            )
-        response.raise_for_status()
-        parts = response.json()["segments"]
+        parts = post("audio/transcriptions", VOICE_MODELS, make).json()["segments"]
         text = "".join(part["text"] for part in parts if not is_unclear(part)).strip()
         # Noise is often only a dot. That is not a word
         return text if any(letter.isalnum() for letter in text) else ""
+    except AllFull as full:
+        raise AssistantBusy(f"Voice is busy, try again in {say_wait(full.seconds)}. You can still type")
     except httpx.HTTPStatusError as error:
         status = error.response.status_code
         log.warning("Voice: Groq answered with error %s", status)
-        if status == 429:
-            wait = say_wait(error.response.headers.get("retry-after"))
-            raise AssistantFailed(f"Voice is busy, try again in {wait}. You can still type")
         if status == 400:
             raise AssistantFailed("I couldn't read that recording. Try again, or type it")
         if status >= 500:

@@ -1,0 +1,74 @@
+# GitHub runs all of this after every push, and once a week, because a package that is fine today can be unsafe tomorrow.
+# It uses an empty database that only exists while the tests run
+
+name: Checks
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 3 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: only-for-the-tests
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt pip-audit bandit pyflakes
+      - name: Tests
+        run: |
+          echo "DATABASE_URL=postgresql+psycopg://postgres:only-for-the-tests@localhost:5432/postgres" > .env
+          python -m unittest
+      - name: Mistakes in the code
+        run: python -m pyflakes *.py
+      - name: Unsafe code
+        run: bandit -q -ll -ii -r . -x "$(ls -d ./test_*.py | paste -sd, -)"
+      - name: Unsafe packages
+        run: pip-audit -r requirements.txt
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - name: Unsafe packages
+        run: npm audit --audit-level=high
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # also the old commits, because a key in there is just as public
+      - name: Is there a password or a key in the code?
+        run: |
+          curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.0/gitleaks_8.30.0_linux_x64.tar.gz | tar xz gitleaks
+          ./gitleaks git . --redact --no-banner

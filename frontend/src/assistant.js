@@ -1,5 +1,6 @@
 // Talks to the AI chat of the backend (backend/assistant.py and backend/voice.py)
 
+import { askBackend } from "./account.js";
 import { API } from "./api.js";
 import { reload } from "./useLog.js";
 
@@ -23,7 +24,7 @@ const URLS = {
 export async function askAssistant(message, messages, isSpoken) {
   const history = messages.slice(-6).map(({ role, text }) => ({ role, text: text.slice(0, 1000) }));
   try {
-    const res = await fetch(`${API}/assistant`, {
+    const res = await askBackend("/assistant", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message, history, voice: isSpoken }),
@@ -45,7 +46,7 @@ export async function askAssistant(message, messages, isSpoken) {
 // Sends a recording. Gives back { text }, what you said ("" if it wasn't clear), or { error } if it didn't work
 export async function writeDown(sound) {
   try {
-    const res = await fetch(`${API}/transcribe`, { method: "POST", body: sound }); // the browser adds what kind it is
+    const res = await askBackend("/transcribe", { method: "POST", body: sound }); // the browser adds what kind it is
     const answer = await res.json();
     if (res.ok) return answer;
     return { error: typeof answer.detail === "string" ? answer.detail : "Could not send that recording." };
@@ -57,7 +58,7 @@ export async function writeDown(sound) {
 // Removes something that the chat added. Gives back true if it is gone
 export async function undoItem({ type, id }) {
   try {
-    const res = await fetch(`${URLS[type]}/${id}`, { method: "DELETE" });
+    const res = await askBackend(`${URLS[type].slice(API.length)}/${id}`, { method: "DELETE" });
     await reload(URLS[type]);
     return res.ok || res.status === 404; // 404: already gone
   } catch {

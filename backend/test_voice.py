@@ -6,12 +6,11 @@
 
 import unittest
 from datetime import date, datetime, timezone
-from unittest.mock import patch
 
 import httpx
-from sqlalchemy.orm import Session
 
-from test_assistant import PretendApp, RealClient  # first, because it switches to the pretend database
+from test_assistant import PretendApp, pretend_internet  # first, because it switches to the pretend database
+from accounts import UserSession
 from models import Subject, WorkoutSet
 from voice import MOST_BYTES
 
@@ -36,10 +35,7 @@ class VoiceTest(PretendApp):
                 raise groq
             return groq
 
-        def pretend_client(**options):
-            return RealClient(transport=httpx.MockTransport(answer), **options)
-
-        with patch("httpx.Client", pretend_client):
+        with pretend_internet(answer):
             return self.client.post("/transcribe", content=sound, headers={"Content-Type": kind})
 
     def test_text_comes_back(self):
@@ -69,7 +65,7 @@ class VoiceTest(PretendApp):
         self.assertEqual(self.say(httpx.Response(200, json={"text": "", "segments": []})).json(), {"text": ""})
 
     def test_prompt_has_my_own_words(self):
-        with Session(self.engine) as db:
+        with UserSession(self.engine, 1) as db:
             db.add(Subject(name="DBMS"))
             for name in ("Deadlift", "puhs ups"):
                 db.add(WorkoutSet(
@@ -91,9 +87,9 @@ class VoiceTest(PretendApp):
         self.assertEqual(self.groq_requests, [])
 
     def test_groq_is_busy(self):
-        answer = self.say(httpx.Response(429, headers={"retry-after": "7"}))
-        self.assertEqual(answer.status_code, 502)
-        self.assertEqual(answer.json()["detail"], "Voice is busy, try again in 7 seconds. You can still type")
+        answer = self.say(httpx.Response(429, headers={"retry-after": "30"}))
+        self.assertEqual(answer.status_code, 503)
+        self.assertEqual(answer.json()["detail"], "Voice is busy, try again in 30 seconds. You can still type")
 
     def test_groq_fails_in_other_ways(self):
         problems = (

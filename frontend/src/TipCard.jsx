@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { API } from "./api.js";
+import { askBackend } from "./account.js";
 import { getDay } from "./dates.js";
 import PaiName from "./PaiName.jsx";
 
@@ -20,12 +20,14 @@ function TipCard({ part }) {
   const [tip, setTip] = useState(() => readTips()[part] ?? null);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState("");
+  const [note, setNote] = useState(""); // nothing is wrong, you only have to wait. So this one isn't red
 
   async function handleClick() {
     setIsBusy(true);
     setError("");
+    setNote("");
     try {
-      const res = await fetch(`${API}/tip`, {
+      const res = await askBackend("/tip", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ part }),
@@ -34,7 +36,8 @@ function TipCard({ part }) {
       if (res.ok) {
         setTip(answer.tip);
         localStorage.setItem(KEY, JSON.stringify({ ...readTips(), day: getDay(new Date()), [part]: answer.tip }));
-      } else setError(typeof answer.detail === "string" ? answer.detail : "Could not get a tip.");
+      } else if (res.status === 503) setNote(`${answer.detail}.`);
+      else setError(typeof answer.detail === "string" ? answer.detail : "Could not get a tip.");
     } catch {
       setError("Could not get a tip. Is the backend running?");
     }
@@ -44,8 +47,8 @@ function TipCard({ part }) {
   return (
     <section className="card full tip" aria-label="Tip from pAI">
       <PaiName />
-      <p className={error ? "error" : tip ? undefined : "dim"} aria-live="polite">
-        {isBusy ? "Looking at your day..." : error || tip || "Want a tip for this page?"}
+      <p className={error ? "error" : tip && !note ? undefined : "dim"} aria-live="polite">
+        {isBusy ? "Looking at your day..." : error || note || tip || "Want a tip for this page?"}
       </p>
       <button type="button" className="quiet-button" disabled={isBusy} onClick={handleClick}>
         {tip ? "New tip" : "Get a tip"}

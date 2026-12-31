@@ -6,22 +6,44 @@
 // Every photo has a grey twin that says how far away each pixel is (its depth).
 // painter.js uses the two together to show the object from any angle.
 
+import { openPack } from "./pack.js";
 import { RAD, combine, rotateX, rotateZ } from "./rotation.js";
 
 // The tilted photos: [how many degrees up or down, how many photos around]
 const TILTED = [[-76, 5], [-38, 12], [38, 12], [76, 5]];
+const MORE_TILTED = [...TILTED, [57, 8], [-57, 8], [23, 12], [-14, 12]]; // for hollow and thin things
 
 // How each object was photographed. These numbers must match the Blender camera.
 // distance: camera to object. size: how big it is. height: how many degrees the camera looked down
+const PERSON = {
+  distance: 9.5, size: 1, height: 5, lens: 18 / 142, shape: 0.62, count: 36, tilted: [...TILTED, [21, 12], [-16, 12]],
+};
 const CAMERAS = {
-  person: { distance: 9.5, size: 1, height: 5, lens: 18 / 142, shape: 0.62, count: 36, tilted: [...TILTED, [21, 12], [-16, 12]] },
+  person: PERSON,
+  woman: PERSON,
   clock: { distance: 9.2, size: 1, height: 0 },
   book: { distance: 10.12, size: 1.1, height: 10 },
   dumbbell: { distance: 9.384, size: 1.02, height: 12 },
   ball: { distance: 9.2, size: 1, height: 6 },
   bowl: { distance: 9.476, size: 1.03, height: 38, tilted: [[-76, 5], [-38, 12], [0, 12], [76, 5]] },
-  lamp: { distance: 9.2, size: 1, height: 8, tilted: [...TILTED, [57, 8], [-57, 8], [23, 12], [-14, 12]] },
+  lamp: { distance: 9.2, size: 1, height: 8, tilted: MORE_TILTED },
   controller: { distance: 9.2, size: 1, height: 10 },
+  // The other sports (see sportLooks.js)
+  basketball: { distance: 9.2, size: 1, height: 6 },
+  volleyball: { distance: 9.2, size: 1, height: 6 },
+  tennis: { distance: 9.2, size: 1, height: 6 },
+  cricket: { distance: 9.568, size: 1.04, height: 8 },
+  badminton: { distance: 9.384, size: 1.02, height: 8, tilted: MORE_TILTED },
+  tabletennis: { distance: 9.568, size: 1.04, height: 8 },
+  hockey: { distance: 9.568, size: 1.04, height: 8 },
+  stopwatch: { distance: 9.568, size: 1.04, height: 8 },
+  goggles: { distance: 9.384, size: 1.02, height: 12, tilted: MORE_TILTED },
+  wheel: { distance: 9.2, size: 1, height: 8, tilted: MORE_TILTED },
+  chess: { distance: 9.568, size: 1.04, height: 12 },
+  yoga: { distance: 9.568, size: 1.04, height: 12 },
+  golf: { distance: 9.568, size: 1.04, height: 6 },
+  compass: { distance: 9.568, size: 1.04, height: 8 },
+  medal: { distance: 9.384, size: 1.02, height: 8 },
 };
 const DEFAULTS = { lens: 18 / 130, shape: 1, count: 32, tilted: TILTED };
 
@@ -36,28 +58,10 @@ function loadImage(url) {
   });
 }
 
-// One .bin file holds many pictures, so the browser asks for 1 file and not 64.
-// It starts with how many there are and the size of each one. Then come the pictures:
-// photo, depth, photo, depth... They stay small (webp) until painter.js needs one
-async function openPack(fileName) {
-  const res = await fetch(FOLDER + fileName);
-  if (!res.ok) throw new Error(`Could not load ${fileName}`);
-  const file = await res.arrayBuffer();
-
-  const [count] = new Uint32Array(file, 0, 1);
-  const sizes = new Uint32Array(file, 4, count);
-  const starts = [];
-  let start = 4 + count * 4;
-  for (const size of sizes) {
-    starts.push(start);
-    start += size;
-  }
-
-  const getPicture = (n) => new Blob([new Uint8Array(file, starts[n], sizes[n])], { type: "image/webp" });
-  return {
-    getPhoto: (i) => getPicture(i * 2),
-    getDepth: (i) => getPicture(i * 2 + 1),
-  };
+// In these files the depth of a photo comes right after it: photo, depth, photo, depth...
+async function openPhotos(fileName) {
+  const { getPicture } = await openPack(fileName);
+  return { getPhoto: (i) => getPicture(i * 2), getDepth: (i) => getPicture(i * 2 + 1) };
 }
 
 class PhotoSet {
@@ -89,7 +93,7 @@ class PhotoSet {
   }
 
   loadRing() {
-    this.ringRequest ??= openPack(`${this.name}-ring.bin`).then((pack) => {
+    this.ringRequest ??= openPhotos(`${this.name}-ring.bin`).then((pack) => {
       this.ring = pack;
       this.tellListeners();
     }).catch(() => {
@@ -100,7 +104,7 @@ class PhotoSet {
 
   // The photos from above and below. Only needed once you tip an object over
   loadTilted() {
-    this.tiltedRequest ??= openPack(`${this.name}-tilted.bin`).then((pack) => {
+    this.tiltedRequest ??= openPhotos(`${this.name}-tilted.bin`).then((pack) => {
       this.tilted = pack;
       this.tellListeners();
     }).catch(() => {

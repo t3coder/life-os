@@ -5,6 +5,7 @@ import { formatDate, formatMinutes, getDay, getLastDays } from "./dates.js";
 import LongList from "./LongList.jsx";
 import NumberBox from "./NumberBox.jsx";
 import RemoveButton from "./RemoveButton.jsx";
+import SportIcon from "./SportIcon.jsx";
 import { FOOTBALL, getTotal, saySession } from "./summary.js";
 import { useBody } from "./useBody.js";
 import { useLog } from "./useLog.js";
@@ -24,19 +25,19 @@ function sayGoals({ goals, assists }) {
   return parts.join(", ");
 }
 
-function Sports({ now }) {
+// pickedSport is the name of the sport that you want to see, and null means all of them
+function Sports({ now, pickedSport, onPickSport }) {
   const sports = useLog(`${API}/sports`);
   const { items, loading, saving, error, addItem, removeItem } = useLog(API_URL);
-  const [picked, setPicked] = useState(null); // the sport you want to see. null means all of them
 
   // If the picked sport is gone, show all of them again
-  const sport = sports.items.find((item) => item.name === picked) ?? null;
+  const sport = sports.items.find((item) => item.name === pickedSport) ?? null;
   const shown = sport ? items.filter((session) => session.sport === sport.name) : items;
   const chartTitle = `${sport ? `${sport.name}, minutes` : "Minutes played"}, last 7 days`;
 
   return (
     <>
-      <MySports sports={sports} picked={sport} onPick={setPicked} />
+      <MySports sports={sports} picked={sport} onPick={onPickSport} />
 
       {/* A new key empties the form, and picks the sport that you just tapped */}
       <LogSession
@@ -69,6 +70,7 @@ function Sports({ now }) {
         <LongList items={shown}>
           {(item) => (
             <li key={item.id} className="row">
+              <SportIcon name={item.sport} />
               <span>
                 {saySession(item)}
                 <small>{formatDate(item.date)}{item.notes && `. ${item.notes}`}</small>
@@ -116,7 +118,7 @@ function MySports({ sports, picked, onPick }) {
             key={sport.id} type="button" className="chip"
             aria-pressed={sport === picked} onClick={() => onPick(sport.name)}
           >
-            {sport.name}
+            <SportIcon name={sport.name} /> {sport.name}
           </button>
         ))}
         <button type="button" className="quiet-button" aria-expanded={isAdding} onClick={() => setIsAdding(!isAdding)}>

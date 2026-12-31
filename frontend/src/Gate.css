@@ -1,0 +1,42 @@
+/* The lock of the app */
+.gate {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 28px;
+  height: 100dvh;
+  padding: 24px;
+}
+
+.gate .logo {
+  height: 48px;
+}
+
+.gate-form {
+  display: grid;
+  gap: 12px;
+  width: min(280px, calc(100vw - 48px));
+  text-align: center;
+}
+
+.gate-form h1 {
+  margin-bottom: 6px;
+  font-size: 22px;
+  font-weight: 500;
+}
+
+.gate-form input {
+  height: 52px;
+  font-size: 22px;
+  letter-spacing: 0.3em;
+  text-align: center;
+}
+
+.gate-form input::placeholder {
+  letter-spacing: 0.1em;
+}
+
+.gate-out {
+  min-height: 44px;
+  color: var(--dim);
+}

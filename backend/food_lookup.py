@@ -7,7 +7,6 @@
 #
 # If it isn't sure which food you mean, it doesn't guess. It gives back three choices
 
-import json
 import logging
 import os
 import re
@@ -15,11 +14,10 @@ import re
 import httpx
 from sqlalchemy import func
 
+from ai_models import CHAT_MODELS, AllFull, AssistantFailed, ask_json, say_wait
 from dishes import DISH_LIST, add_ingredients, find_alike, find_sure, get_name_words, read_text, weigh
 from models import MyFood
 
-GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
-GROQ_MODEL = "openai/gpt-oss-120b"
 USDA_URL = "https://api.nal.usda.gov/fdc/v1/foods/search"
 
 # The numbers USDA uses for each nutrient. Some foods have their calories under 2047 or 2048
@@ -160,36 +158,17 @@ def find_at_home(food, db):
 # ---------- Reading the text with Groq, if Python can't ----------
 
 
-def read_foods(client, text):
-    key = os.getenv("GROQ_API_KEY")
-    if not key:
-        raise LookupFailed("GROQ_API_KEY is missing. Add it to backend/.env and restart the backend")
-
+def read_foods(text):
+    messages = [{"role": "system", "content": INSTRUCTIONS}, {"role": "user", "content": text}]
     try:
-        response = client.post(
-            GROQ_URL,
-            headers={"Authorization": f"Bearer {key}"},
-            json={
-                "model": GROQ_MODEL,
-                "temperature": 0,
-                "reasoning_effort": "low",
-                "messages": [
-                    {"role": "system", "content": INSTRUCTIONS},
-                    {"role": "user", "content": text},
-                ],
-                "response_format": {
-                    "type": "json_schema",
-                    "json_schema": {"name": "foods", "strict": True, "schema": ANSWER_SHAPE},
-                },
-            },
-        )
-        response.raise_for_status()
-        return json.loads(response.json()["choices"][0]["message"]["content"])["foods"][:10]
+        return ask_json(CHAT_MODELS, messages, ANSWER_SHAPE)["foods"][:10]
+    except AllFull as full:
+        raise LookupFailed(f"pAI used up its free questions for now. Try again in {say_wait(full.seconds)}")
+    except AssistantFailed as problem:  # the key is missing
+        raise LookupFailed(str(problem))
     except httpx.HTTPStatusError as error:
         status = error.response.status_code
         log.warning("Food lookup: Groq answered with error %s", status)
-        if status == 429:
-            raise LookupFailed("Too many lookups at once. Wait a minute and try again")
         raise LookupFailed(f"Groq said no (error {status}). Check GROQ_API_KEY")
     except httpx.HTTPError as error:
         log.warning("Food lookup: could not reach Groq (%s)", type(error).__name__)
@@ -302,7 +281,7 @@ def look_up_food(text, db):
     items = [find_at_home(food, db) for food in foods]
     if not items or None in items:
         with httpx.Client(timeout=15) as client:
-            read = read_foods(client, text)
+            read = read_foods(text)
             if not read:
                 raise LookupFailed("No food found in that text")
             items = [find_food(client, food, db) for food in read]

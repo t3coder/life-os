@@ -6,22 +6,28 @@
 
 import unittest
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from test_assistant import TODAY, AssistantTest, PretendApp  # first, because it switches to the pretend database
 from test_backup import open_test_database, refuse_real_database
-from database import add_new_columns
+from database import add_new_columns, add_users
 from models import Base, FootballSession, Sport
-from sports import add_first_sport
+from accounts import UserSession, get_owned_tables
+from sports import add_football
 
 
 class SportsTest(PretendApp):
     def setUp(self):
         super().setUp()
-        add_first_sport(self.engine)
+        self.add_football()
         self.client.patch("/settings", json={"weight_kg": 60})
+
+    def add_football(self):
+        with UserSession(self.engine, 1) as db:
+            add_football(db)
+            db.commit()
 
     def add_sport(self, name, effort="medium", has_goals=False):
         return self.client.post("/sports", json={"name": name, "effort": effort, "has_goals": has_goals})
@@ -35,7 +41,7 @@ class SportsTest(PretendApp):
     # ---------- The list of sports ----------
 
     def test_football_is_there_once(self):
-        add_first_sport(self.engine)
+        self.add_football()
         self.assertEqual(self.names(), ["Football"])
         self.assertTrue(self.client.get("/sports").json()[0]["has_goals"])
 
@@ -102,7 +108,9 @@ class SportsChatTest(PretendApp):
 
     def setUp(self):
         super().setUp()
-        add_first_sport(self.engine)
+        with UserSession(self.engine, 1) as db:
+            add_football(db)
+            db.commit()
 
     def action(self, sport="badminton", **more):
         data = {"date": TODAY, "sport": sport, "effort": "medium", "has_goals": False, "type": "other",
@@ -156,12 +164,11 @@ class OldFootballTest(unittest.TestCase):
         for _ in range(2):  # the second time it does nothing
             Base.metadata.create_all(engine)
             add_new_columns(engine)
-            add_first_sport(engine)
+            add_users(engine, get_owned_tables())
         with Session(engine) as db:
             rows = db.query(FootballSession).order_by(FootballSession.id).all()
             self.assertEqual([(row.sport, row.type, row.minutes, row.goals) for row in rows],
                              [("Football", "match", 90, goals) for goals in range(3)])
-            self.assertEqual(db.query(Sport).count(), 1)
 
 
 # Only used for "send" above, so its own tests don't run twice

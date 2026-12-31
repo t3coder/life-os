@@ -1,4 +1,4 @@
-import { API } from "./api.js";
+import { askBackend } from "./account.js";
 
 const answers = new Map(); // from a text to its answer, so the same text is only looked up once
 
@@ -21,7 +21,7 @@ export const forgetAnswers = () => answers.clear();
 
 async function ask(text) {
   try {
-    const res = await fetch(`${API}/food-lookup`, {
+    const res = await askBackend("/food-lookup", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text }),

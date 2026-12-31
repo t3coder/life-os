@@ -37,13 +37,13 @@ function MyData() {
   );
 }
 
-// The button that saves a backup. onDone is called when that worked
-function BackupButton({ children, onDone }) {
+// The button that saves a backup. onDone is called when that worked. With a password the file is locked
+function BackupButton({ children, onDone, password }) {
   const [state, setState] = useState(""); // "", "busy", "done" or an error
 
   async function handleClick() {
     setState("busy");
-    const { error } = await downloadBackup();
+    const { error } = await downloadBackup(password);
     setState(error ?? "done");
     if (!error) onDone?.();
   }
@@ -58,33 +58,51 @@ function BackupButton({ children, onDone }) {
 }
 
 function Export() {
+  const [password, setPassword] = useState("");
   return (
     <div className="setting">
       <h4>Export</h4>
       <p className="dim">Everything you logged and your settings, in one JSON file.</p>
-      <div className="buttons">
-        <BackupButton>Export everything</BackupButton>
+      <div className="form">
+        <label className="wide">
+          Password for the file, optional
+          <input type="password" maxLength={200} autoComplete="off" value={password} onChange={(event) => setPassword(event.target.value)} />
+        </label>
+        <BackupButton password={password}>Export everything</BackupButton>
       </div>
+      <p className="dim small">With a password nobody else can read the file. If you forget it, nobody can open it, also not you.</p>
     </div>
   );
 }
 
 function Import() {
   const [backup, setBackup] = useState(null); // the file, once it is checked
+  const [locked, setLocked] = useState(null); // a file that needs a password first
+  const [password, setPassword] = useState("");
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState("");
 
   async function handleFile(event) {
     const [file] = event.target.files;
     event.target.value = ""; // so you can pick the same file again
-    if (!file) return;
+    if (file) check(file);
+  }
+
+  async function check(file, password) {
     setBackup(null);
     setError("");
     setIsBusy(true);
-    const answer = await checkBackup(file);
+    const answer = await checkBackup(file, password);
     setIsBusy(false);
+    setPassword("");
+    setLocked(answer.needsPassword ? file : null);
     if (answer.error) setError(answer.error);
-    else setBackup(answer);
+    else if (!answer.needsPassword) setBackup(answer);
+  }
+
+  function handleOpen(event) {
+    event.preventDefault();
+    check(locked, password);
   }
 
   async function handleImport() {
@@ -107,6 +125,15 @@ function Import() {
           {isBusy ? "Checking..." : "Choose a file"}
           <input type="file" accept=".json,application/json" className="sr-only" disabled={isBusy} onChange={handleFile} />
         </label>
+      )}
+      {locked && (
+        <form className="form" onSubmit={handleOpen}>
+          <label className="wide">
+            The password of {locked.name}
+            <input type="password" required maxLength={200} autoComplete="off" value={password} onChange={(event) => setPassword(event.target.value)} />
+          </label>
+          <button className="button" disabled={isBusy}>Open it</button>
+        </form>
       )}
       {backup && (
         <>

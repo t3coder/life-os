@@ -13,7 +13,7 @@ export function ControllerCredit() {
 export function PersonCredit() {
   return (
     <>
-      The body of the person is based on the <a href="http://www.makehumancommunity.org" target="_blank" rel="noreferrer">MakeHuman</a> model (CC0).
+      The bodies of the man and the woman are based on the <a href="http://www.makehumancommunity.org" target="_blank" rel="noreferrer">MakeHuman</a> model (CC0).
     </>
   );
 }

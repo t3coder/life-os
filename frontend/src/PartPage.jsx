@@ -35,7 +35,7 @@ const OneDashboard = memo(
     const { Dashboard } = DASHBOARDS[id];
     return <Dashboard {...props} />;
   },
-  (before, after) => before.now === after.now && before.onOpen === after.onOpen && before.onSettings === after.onSettings
+  (before, after) => ["now", "pickedSport", "onOpen", "onPickSport", "onSettings"].every((name) => before[name] === after[name])
     && DASHBOARDS[after.id].uses.every((name) => before.lists[name] === after.lists[name])
 );
 
@@ -47,7 +47,10 @@ const OneDashboard = memo(
 // part is where you want to be, or null for the home page.
 // isCovered is true while Settings lies on top.
 // shown is the part on the screen. The two are different for a moment, while the old object flies away
-function PartPage({ part, isCovered, startRef, homeRef, stageRef, now, words, lists, onOpen, onHome, onSettings }) {
+// sport is your sport of the moment, and it decides which object Sports shows
+function PartPage({
+  part, sport, pickedSport, isCovered, startRef, homeRef, stageRef, now, words, lists, onOpen, onPickSport, onHome, onSettings,
+}) {
   const pageRef = useRef(null);
   const [shown, setShown] = useState(part ?? PARTS[0]);
   const [opened, setOpened] = useState([]); // the parts you have opened since the page loaded
@@ -63,6 +66,8 @@ function PartPage({ part, isCovered, startRef, homeRef, stageRef, now, words, li
     stageRef.current = stage;
     return () => stage.destroy();
   }, [homeRef, stageRef]);
+
+  useEffect(() => stageRef.current.setSport(sport), [sport, stageRef]);
 
   // When the address changes, tell the stage to go there
   useEffect(() => {
@@ -147,7 +152,12 @@ function PartPage({ part, isCovered, startRef, homeRef, stageRef, now, words, li
               <div key={id} className="cards" style={{ "--part": color }} hidden={id !== shown.id}>
                 {isNeeded(id) && <TipCard part={id} />}
                 <Suspense>
-                  {isNeeded(id) && <OneDashboard id={id} now={now} lists={lists} onOpen={onOpen} onSettings={onSettings} />}
+                  {isNeeded(id) && (
+                    <OneDashboard
+                      id={id} now={now} lists={lists} pickedSport={pickedSport}
+                      onOpen={onOpen} onPickSport={onPickSport} onSettings={onSettings}
+                    />
+                  )}
                 </Suspense>
               </div>
             ))}
@@ -169,7 +179,7 @@ function PartPage({ part, isCovered, startRef, homeRef, stageRef, now, words, li
           <div className="dashboard-body">
             <div className="cards">
               <Suspense>
-                {opened.length > 0 && <Overview now={now} words={words} lists={lists} onOpen={onOpen} />}
+                {opened.length > 0 && <Overview now={now} words={words} lists={lists} sport={sport} onOpen={onOpen} />}
               </Suspense>
             </div>
           </div>

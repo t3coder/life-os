@@ -30,6 +30,7 @@
   --hand-2: #cdbfae;
   --hand-3: #8d7a69;
   --hand-second: #ff6b1f;
+  --brand: #ff6b1f; /* the orange lane of the symbol */
   --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%239b9ba3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 
   /* One for each part (parts.js) */
@@ -67,6 +68,7 @@
   --hand-2: #65574a;
   --hand-3: #42372e;
   --hand-second: #d94e08;
+  --brand: #e85a0c;
   --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%235d5d66' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 
   --color-today: #a8501c;
@@ -337,6 +339,11 @@ button:disabled {
   translate: 3px 0;
 }
 
+.round-button.right::before {
+  rotate: 135deg;
+  translate: -3px 0;
+}
+
 /* A line you can tick off. aria-pressed says if it is done, also for screen readers */
 .tick {
   display: flex;
@@ -487,6 +494,21 @@ input::-webkit-inner-spin-button {
   grid-column: 1 / -1;
 }
 
+/* The symbol of Tracko (Logo.jsx). It is as tall as the letters next to it */
+.logo {
+  flex: none;
+  width: auto;
+  height: 0.8em;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 8;
+}
+
+.logo .lit {
+  stroke: var(--brand);
+}
+
 /* The tip from pAI at the top of a page */
 .tip {
   flex-direction: row;
@@ -540,6 +562,22 @@ input::-webkit-inner-spin-button {
 .row > :first-child {
   flex: 1;
   overflow-wrap: anywhere; /* long words wrap instead of spilling out */
+}
+
+/* A line that starts with the symbol of a sport */
+.row > .part-icon {
+  flex: none;
+  color: var(--dim);
+}
+
+.row > .part-icon + * {
+  flex: 1;
+}
+
+.chip:has(.part-icon) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .row small {
@@ -716,8 +754,12 @@ input::-webkit-inner-spin-button {
   background: var(--raised);
 }
 
-.offline span {
+.offline > span {
   flex: 1 1 260px;
+}
+
+.warning-line {
+  display: block; /* every warning on a line of its own (Warnings.jsx) */
 }
 
 /* ---------- Smaller windows ---------- */

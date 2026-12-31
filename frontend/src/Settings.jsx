@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { version } from "../package.json";
-import { API } from "./api.js";
+import { askBackend } from "./account.js";
+import AccountCard from "./AccountCard.jsx";
+import CharacterPicker from "./CharacterPicker.jsx";
 import { ControllerCredit, PersonCredit } from "./Credits.jsx";
 import MicrophonePicker from "./MicrophonePicker.jsx";
 import MyData from "./MyData.jsx";
 import NumberBox from "./NumberBox.jsx";
 import { setPreference, usePreference } from "./preferences.js";
+import Security from "./Security.jsx";
 import ShirtName from "./ShirtName.jsx";
 import SpeakerPicker from "./SpeakerPicker.jsx";
 import Targets from "./Targets.jsx";
@@ -42,6 +45,8 @@ function Settings({ section, onBack }) {
         <Targets />
         <Timers />
         <Voice />
+        <Security />
+        <AccountCard />
         <MyData />
         <About />
       </div>
@@ -77,6 +82,7 @@ function Profile() {
   return (
     <section className="card half">
       <h3>Profile</h3>
+      <CharacterPicker />
       <ShirtName />
       <div className="form">
         <label>
@@ -132,6 +138,10 @@ function Voice() {
     <section className="card full">
       <h3>pAI and voice</h3>
       <GroqStatus />
+      <p className="dim small">
+        When you ask pAI something, your message and a short summary of your data go to Groq, the company that runs the AI.
+        Recordings go there too. Tracko doesn&apos;t save the chat or your voice.
+      </p>
       <div className="voice-choices">
         <Choice label="Read replies to your voice aloud" name="readAloud" options={ON_OFF} />
         <Choice
@@ -180,7 +190,7 @@ function GroqStatus() {
   const [connected, setConnected] = useState(null); // null while it is checking
   useEffect(() => {
     let isOpen = true;
-    fetch(`${API}/groq`)
+    askBackend("/groq")
       .then((res) => res.json())
       .then((answer) => answer.connected === true, () => false)
       .then((answer) => isOpen && setConnected(answer));
@@ -199,7 +209,7 @@ function About() {
       <h3>About</h3>
       <p>Tracko version {version}</p>
       <p className="dim small">
-        The 3D objects are the person, clock, book, dumbbell, ball, bowl, lamp and controller, rendered in Blender.
+        The 3D objects are the man, the woman, the clock, book, dumbbell, ball, bowl, lamp and controller, rendered in Blender.
       </p>
       <p className="dim small"><ControllerCredit /></p>
       <p className="dim small"><PersonCredit /></p>

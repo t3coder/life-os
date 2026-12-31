@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { API } from "./api.js";
+import { API, isBackendHere } from "./api.js";
 import AssistantButton from "./AssistantButton.jsx";
+import Confirm from "./Confirm.jsx";
 import Dock from "./Dock.jsx";
 import { getExerciseNames, joinWorkouts } from "./gymSets.js";
 import Home from "./Home.jsx";
@@ -8,11 +9,15 @@ import { wake } from "./object3d/frames.js";
 import { preload } from "./object3d/preload.js";
 import PartPage from "./PartPage.jsx";
 import { getPart, PARTS } from "./parts.js";
+import { getPreference } from "./preferences.js";
 import { printShirt } from "./shirt.js";
-import { summarise } from "./summary.js";
+import { getSportLook } from "./sportLooks.js";
+import { FOOTBALL, summarise } from "./summary.js";
 import Toast from "./Toast.jsx";
 import { reloadAll, useLog, useStatus } from "./useLog.js";
+import { useAutoLock } from "./useAutoLock.js";
 import { useTargets } from "./useTargets.js";
+import Warnings from "./Warnings.jsx";
 
 // "lazy": the browser only gets this file when you open Settings
 const Settings = lazy(() => import("./Settings.jsx"));
@@ -84,7 +89,13 @@ function App() {
 
   const lists = useLists();
   const now = useNow();
+  // Your sport of the moment: the one that you picked on its page, or else the one that you did last.
+  // Its symbol is in the tab bar, and Sports shows its 3D object
+  const [pickedSport, setPickedSport] = useState(null);
+  const picked = lists.sports.find(({ name }) => name === pickedSport); // nothing if you removed it
+  const sport = picked?.name ?? lists.played[0]?.sport ?? FOOTBALL;
   const status = useStatus(ALL_LISTS);
+  useAutoLock();
   const words = useMemo(() => summarise(lists, now, status), [lists, now, status]);
 
   // The Back and Forward buttons of the browser
@@ -104,10 +115,17 @@ function App() {
 
   // Print the name on the shirt, and load the other objects while nothing else is happening
   useEffect(() => {
+    const character = getPreference("character");
     printShirt();
     document.fonts.load('900 40px "Big Shoulders Display"').then(printShirt); // again, in the right letters
-    preload([readAddress()?.object ?? "person", "person", ...PARTS.map(({ object }) => object)]);
+    const others = PARTS.filter(({ id }) => id !== "sports"); // that one is below
+    preload([readAddress()?.object ?? character, character, ...others.map(({ object }) => object)]);
   }, []);
+
+  // The object of Sports. Which one it is, is only known once your sessions are here
+  useEffect(() => {
+    if (status === "ready") preload([getSportLook(sport).object]);
+  }, [status, sport]);
 
   // While the backend is off, try again every 5 seconds. So you can start it later, and the page wakes up
   useEffect(() => {
@@ -174,9 +192,13 @@ function App() {
     <div className="app">
       {/* "inert": while Settings is on top, nothing under it can be clicked or reached with Tab */}
       <div inert={isInSettings}>
-        <Home ref={homeRef} now={now} words={words} lists={lists} onOpen={openPart} onSettings={openSettings} />
+        <Home
+          ref={homeRef} now={now} words={words} lists={lists} sport={sport} onOpen={openPart} onSettings={openSettings}
+        />
         <PartPage
           part={part}
+          sport={sport}
+          pickedSport={pickedSport}
           isCovered={isInSettings}
           startRef={startRef}
           homeRef={homeRef}
@@ -185,10 +207,11 @@ function App() {
           words={words}
           lists={lists}
           onOpen={openPart}
+          onPickSport={setPickedSport}
           onHome={goHome}
           onSettings={openSettings}
         />
-        <Dock part={part} onPick={openPart} />
+        <Dock part={part} sport={sport} onPick={openPart} />
       </div>
       <Suspense>
         {isInSettings && <Settings section={settings.section} onBack={closeSettings} />}
@@ -196,10 +219,16 @@ function App() {
       <AssistantButton color={part?.color} />
 
       <Toast />
+      <Confirm />
+      <Warnings onLook={() => openSettings("security")} />
 
       {status === "offline" && (
         <div className="offline" role="alert">
-          <span>Can't reach the backend, so nothing can be loaded or saved. Start it and this page wakes up by itself.</span>
+          <span>
+            {isBackendHere
+              ? "Can't reach the backend, so nothing can be loaded or saved. Start it and this page wakes up by itself."
+              : "Tracko is waking up. That can take a minute. This page continues by itself."}
+          </span>
           <button type="button" className="button" onClick={reloadAll}>Try now</button>
         </div>
       )}

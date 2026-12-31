@@ -1,10 +1,13 @@
+import json
+import logging
 import os
+import traceback
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Annotated, Literal
 
 import httpx
 from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -13,10 +16,17 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import DataError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from assistant import AssistantFailed, answer_message, give_tip, is_groq_connected
-from backup import BackupFailed, check_file, export_data, import_data, reset_data
-from database import add_new_columns, engine
+from access import get_db, get_open_db, get_user_id, get_visit, use_ai
+from account_routes import router as account_routes
+from accounts import AccountProblem, Limit, Visit, count_ai, get_owned_tables
+from ai_models import AssistantBusy, AssistantFailed, is_groq_connected
+from assistant import answer_message, give_tip
+from backup import BackupFailed, check_file, export_data, import_data, reset_data, save_before_accounts
+from config import IS_ONLINE
+from database import add_new_columns, add_users, engine, one_at_a_time
+from dishes import read_text
 from food_lookup import LookupFailed, get_my_foods, look_up_food, save_my_food
+from guard import Guard
 from models import (
     Assignment,
     Base,
@@ -33,15 +43,17 @@ from models import (
     Subject,
     Targets,
     Todo,
+    User,
     Workout,
     WorkoutSet,
 )
 from recent import get_recent, get_recent_sets
+from row_security import add_row_security
+from security_log import note
 from speaker import MOST_LETTERS, Speaker, say_aloud
 from sports import (
     SportProblem,
     add_calories,
-    add_first_sport,
     add_sport,
     fit_to_sport,
     remove_sport,
@@ -49,39 +61,69 @@ from sports import (
 from voice import FILE_NAMES, MOST_BYTES, write_down
 
 # Create any tables from models.py that don't exist in the database yet
-Base.metadata.create_all(bind=engine)
-add_new_columns(engine)
-add_first_sport(engine)
+with one_at_a_time(engine):
+    save_before_accounts(engine)
+    Base.metadata.create_all(bind=engine)
+    add_new_columns(engine)
+    add_users(engine, get_owned_tables())
+    add_row_security(engine, get_owned_tables(), shared=[NewsArticle.__table__])
 
 # Where the job market news comes from, and what to search for
 GNEWS_URL = "https://gnews.io/api/v4/search"
 NEWS_QUERY = "(hiring OR layoffs OR placements) AND software AND India"
 
-app = FastAPI()
+# The list of all routes is handy at home, on /docs. Online nobody needs it
+app = FastAPI(title="Tracko", **({"docs_url": None, "redoc_url": None, "openapi_url": None} if IS_ONLINE else {}))
+app.include_router(account_routes)
 
-app.add_middleware(
-    CORSMiddleware,
-    # Only this computer: 5173 is "npm run dev" and 4173 is "npm run preview"
-    allow_origins=["http://localhost:5173", "http://localhost:4173"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+
+# If something crashes, the backend window shows where in the code it was. The message of the error is left out online,
+# because it can contain what somebody typed
+class OnlyThePlace(logging.Filter):
+    def filter(self, record):
+        if IS_ONLINE and record.exc_info:
+            kind, _, trace = record.exc_info
+            record.msg, record.args = f"{kind.__name__}\n" + "".join(traceback.format_tb(trace)[-4:]).replace("%", "%%"), ()
+            record.exc_info = record.exc_text = None
+        return True
+
+
+logging.getLogger("uvicorn.error").addFilter(OnlyThePlace())
 
 
 # A number that is too big for the database, or letters it can't store. Say so, instead of "Internal Server Error"
 @app.exception_handler(DataError)
 def handle_data_error(request: Request, error: DataError):
     return JSONResponse(status_code=422, content={"detail": "The database can't save that. Please check what you typed"})
+
+
+# Something you sent breaks a rule. FastAPI would send it back to you too, but a password doesn't have to travel twice
+@app.exception_handler(RequestValidationError)
+def handle_wrong_data(request: Request, error: RequestValidationError):
+    problems = [{"where": [str(part) for part in one["loc"]], "problem": one["msg"]} for one in error.errors()]
+    # json.dumps also writes half an emoji. JSONResponse would crash on it
+    return Response(json.dumps({"detail": problems}), status_code=422, media_type="application/json")
+
+
+@app.exception_handler(AccountProblem)
+def handle_account_problem(request: Request, problem: AccountProblem):
+    return JSONResponse(status_code=problem.status, content={"detail": str(problem), "code": problem.code})
+
+
 # Big answers are sent as a zip, and the browser unpacks them by itself
 app.add_middleware(GZipMiddleware, minimum_size=5000, compresslevel=4)
+app.add_middleware(Guard)  # the last one that is added looks first
 
 
 # ---------- Schemas: the shape of the data coming in and going out ----------
 
 # What a text or a number may be. The boxes on the page have the same limits
 Name = Annotated[str, Field(min_length=1, max_length=300, pattern=r"\S")]  # \S: not only spaces
+Short = Annotated[str, Field(max_length=300)]  # like Name, but it can be empty
 Note = Annotated[str, Field(max_length=5000)]
+Day = Annotated[date, Field(ge=date(1970, 1, 1), le=date(2100, 1, 1))]
 Minutes = Annotated[int, Field(ge=1, le=600)]
+AnyMinutes = Annotated[int, Field(ge=0, le=100_000)]
 Goals = Annotated[int, Field(ge=0, le=100)]
 Sets = Annotated[int, Field(ge=1, le=100)]
 Reps = Annotated[int, Field(ge=1, le=1000)]
@@ -93,22 +135,22 @@ Protein = Annotated[float, Field(ge=0, le=1000)]
 # What the user sends to create an assignment (only title is required)
 class AssignmentCreate(BaseModel):
     title: Name
-    subject: str | None = None
-    due_date: date | None = None
+    subject: Short | None = None
+    due_date: Day | None = None
     done: bool = False
-    estimated_minutes: int | None = None
-    actual_minutes: int | None = None
+    estimated_minutes: AnyMinutes | None = None
+    actual_minutes: AnyMinutes | None = None
 
 
 # What the user sends to update an assignment (every field can be left out).
 # title and done have no "| None", so they can be left out but not set to null.
 class AssignmentUpdate(BaseModel):
     title: Name = None
-    subject: str | None = None
-    due_date: date | None = None
+    subject: Short | None = None
+    due_date: Day | None = None
     done: bool = None
-    estimated_minutes: int | None = None
-    actual_minutes: int | None = None
+    estimated_minutes: AnyMinutes | None = None
+    actual_minutes: AnyMinutes | None = None
 
 
 # What the API sends back
@@ -125,15 +167,15 @@ class AssignmentOut(BaseModel):
 # What the user sends to start a study session (only subject is required)
 class StudySessionStart(BaseModel):
     subject: Name
-    topic: str | None = None
+    topic: Short | None = None
     planned_minutes: Minutes | None = None
 
 
 # Study time that you did without the timer
 class StudyCreate(BaseModel):
-    date: date
-    subject: str = Field(min_length=1, pattern=r"\S")
-    topic: str | None = None
+    date: Day
+    subject: Name
+    topic: Short | None = None
     minutes: int = Field(ge=1, le=960)
 
 
@@ -166,7 +208,7 @@ DateType = date
 
 # What the user sends to log a workout (weight and notes are optional)
 class WorkoutCreate(BaseModel):
-    date: DateType
+    date: Day
     exercise: Name
     sets: Sets
     reps: Reps
@@ -176,7 +218,7 @@ class WorkoutCreate(BaseModel):
 
 # What the user sends to update a workout (every field can be left out)
 class WorkoutUpdate(BaseModel):
-    date: DateType = None
+    date: Day = None
     exercise: Name = None
     sets: Sets = None
     reps: Reps = None
@@ -211,9 +253,9 @@ class SportOut(BaseModel):
 
 # Sessions of any sport: add, update, and what comes back. Without a sport it is football, like before
 class SessionCreate(BaseModel):
-    sport: str = "Football"
-    date: DateType
-    type: str = "other"  # training or match, only for football
+    sport: Short = "Football"
+    date: Day
+    type: Short = "other"  # training or match, only for football
     minutes: Minutes
     goals: Goals = 0
     assists: Goals = 0
@@ -221,9 +263,9 @@ class SessionCreate(BaseModel):
 
 
 class SessionUpdate(BaseModel):
-    sport: str = None
-    date: DateType = None
-    type: str = None
+    sport: Short = None
+    date: Day = None
+    type: Short = None
     minutes: Minutes = None
     goals: Goals = None
     assists: Goals = None
@@ -244,7 +286,7 @@ class SessionOut(BaseModel):
 
 # Food: add, update, and what comes back
 class MealCreate(BaseModel):
-    date: DateType
+    date: Day
     meal_type: Name
     description: Name
     calories: Calories | None = None
@@ -252,7 +294,7 @@ class MealCreate(BaseModel):
 
 
 class MealUpdate(BaseModel):
-    date: DateType = None
+    date: Day = None
     meal_type: Name = None
     description: Name = None
     calories: Calories | None = None
@@ -316,7 +358,7 @@ class MyFoodOut(BaseModel):
 # The user doesn't send "hours", because the backend works it out.
 # ge=1 means "at least 1" and le=5 means "at most 5"
 class SleepCreate(BaseModel):
-    date: DateType
+    date: Day
     bed_time: time
     wake_time: time
     quality: int = Field(ge=1, le=5)
@@ -324,7 +366,7 @@ class SleepCreate(BaseModel):
 
 
 class SleepUpdate(BaseModel):
-    date: DateType = None
+    date: Day = None
     bed_time: time = None
     wake_time: time = None
     quality: int = Field(default=None, ge=1, le=5)
@@ -343,8 +385,8 @@ class SleepOut(BaseModel):
 
 # Subjects: add, and what comes back
 class SubjectCreate(BaseModel):
-    name: str
-    exam_date: DateType | None = None
+    name: Short
+    exam_date: Day | None = None
 
 
 class SubjectOut(BaseModel):
@@ -381,7 +423,7 @@ class TargetsOut(BaseModel):
 
 # Top 3 for the day: add, update, and what comes back
 class TaskCreate(BaseModel):
-    date: DateType
+    date: Day
     title: Name
     done: bool = False
 
@@ -405,7 +447,7 @@ class FunItemCreate(BaseModel):
     kind: Literal["movie", "game"]
     status: Literal["want", "playing", "done"] = "want"
     minutes: int = Field(ge=1, le=600)
-    mood: str | None = None
+    mood: Short | None = None
     rating: int | None = Field(default=None, ge=1, le=5)
     progress: int = Field(default=0, ge=0, le=100)
 
@@ -414,7 +456,7 @@ class FunItemUpdate(BaseModel):
     title: Name = None
     status: Literal["want", "playing", "done"] = None
     minutes: int = Field(default=None, ge=1, le=600)
-    mood: str | None = None
+    mood: Short | None = None
     rating: int | None = Field(default=None, ge=1, le=5)
     progress: int = Field(default=None, ge=0, le=100)
 
@@ -433,7 +475,7 @@ class FunItemOut(BaseModel):
 # To-do list: add, tick off, and what comes back
 class TodoCreate(BaseModel):
     text: Name
-    date: DateType
+    date: Day
     done: bool = False
 
 
@@ -451,7 +493,7 @@ class TodoOut(BaseModel):
 
 # Gym sets: add, and what comes back. The backend fills in set_number and created_at
 class WorkoutSetCreate(BaseModel):
-    workout_date: DateType
+    workout_date: Day
     exercise: Name
     reps: Reps
     weight_kg: Kilos | None = None
@@ -508,14 +550,6 @@ class RecentSets(Recent[WorkoutSetOut]):
     older_days: list[DateType]  # every day you trained before that
     last_sets: list[WorkoutSetOut]  # what you did the last time before that, for each exercise
     heaviest_kg: float | None
-
-
-# ---------- Database session ----------
-
-# Opens a session for one request, then closes it when the request is finished
-def get_db():
-    with Session(engine) as db:
-        yield db
 
 
 # ---------- Routes ----------
@@ -593,6 +627,7 @@ def list_recent_study_sessions(db: Session = Depends(get_db)):
 
 @app.post("/study-sessions/start", response_model=StudySessionOut, status_code=201)
 def start_study_session(data: StudySessionStart, db: Session = Depends(get_db)):
+    db.wait_for_turn()
     # Only one session can run at a time. No ended_at means it is still running
     running = db.query(StudySession).filter(StudySession.ended_at.is_(None)).first()
     if running is not None:
@@ -634,6 +669,7 @@ def log_study(data: StudyCreate, db: Session = Depends(get_db)):
 
 # Ends the session that is running, for when you don't know its id. The AI chat uses it
 def stop_study_session(db: Session):
+    db.wait_for_turn()
     running = db.query(StudySession).filter(StudySession.ended_at.is_(None)).first()
     if running is None:
         raise HTTPException(status_code=404, detail="The focus timer isn't running")
@@ -651,6 +687,7 @@ def delete_study_session(id: int, db: Session = Depends(get_db)):
 
 @app.patch("/study-sessions/{id}/end", response_model=StudySessionOut)
 def end_study_session(id: int, db: Session = Depends(get_db)):
+    db.wait_for_turn()
     study_session = db.get(StudySession, id)
     if study_session is None:
         raise HTTPException(status_code=404, detail="Study session not found")
@@ -672,12 +709,20 @@ def list_news(db: Session = Depends(get_db)):
     return db.query(NewsArticle).order_by(NewsArticle.published_at.desc()).limit(30).all()
 
 
-@app.post("/news/refresh")
+news_limit = Limit(30, 24 * 60 * 60)  # everybody together, because the free plan of GNews has 100 a day
+
+
+@app.post("/news/refresh", dependencies=[Depends(use_ai)])
 def refresh_news(db: Session = Depends(get_db)):
     # database.py already loaded .env, so the key can be read from here
     api_key = os.getenv("GNEWS_API_KEY")
     if not api_key:
         raise HTTPException(status_code=503, detail="GNEWS_API_KEY is missing. Add it to backend/.env")
+
+    try:
+        news_limit.start("all")
+    except AccountProblem:
+        raise HTTPException(status_code=429, detail="That was a lot of news for one day. Try again tomorrow")
 
     # 1. Ask GNews for articles. The key goes in a header so it never appears in a url
     try:
@@ -708,6 +753,7 @@ def refresh_news(db: Session = Depends(get_db)):
             "fetched_at": now,
         }
         for article in response.json()["articles"]
+        if article["url"].startswith(("https://", "http://"))  # nothing that runs code when you click it
     ]
     if not rows:
         return {"added": 0}
@@ -773,6 +819,7 @@ def list_sports(db: Session = Depends(get_db)):
 
 @app.post("/sports", response_model=SportOut, status_code=201)
 def create_sport(data: SportCreate, db: Session = Depends(get_db)):
+    db.wait_for_turn()
     try:
         return add_sport(data.name, data.effort, data.has_goals, db)
     except SportProblem as problem:
@@ -843,7 +890,14 @@ def delete_session(id: int, db: Session = Depends(get_db)):
 
 # Finds the calories and protein for a text like "100g rice". It doesn't save anything
 @app.post("/food-lookup", response_model=FoodLookupOut)
-def find_food(data: FoodLookup, db: Session = Depends(get_db)):
+def find_food(
+    data: FoodLookup,
+    db: Session = Depends(get_db),
+    user_id: int = Depends(get_user_id),
+    open_db: Session = Depends(get_open_db),
+):
+    if not read_text(data.text):  # the dishes in dishes.json don't need the AI
+        count_ai(user_id, open_db)
     try:
         return look_up_food(data.text, db)
     except LookupFailed as problem:
@@ -858,6 +912,7 @@ def list_my_foods(db: Session = Depends(get_db)):
 # Saving the same name again replaces the old numbers
 @app.post("/my-foods", response_model=MyFoodOut, status_code=201)
 def create_my_food(data: MyFoodCreate, db: Session = Depends(get_db)):
+    db.wait_for_turn()
     return save_my_food(data.name, data.grams, data.calories, data.protein_g, db)
 
 
@@ -992,6 +1047,7 @@ def list_subjects(db: Session = Depends(get_db)):
 
 @app.post("/subjects", response_model=SubjectOut, status_code=201)
 def create_subject(data: SubjectCreate, db: Session = Depends(get_db)):
+    db.wait_for_turn()
     name = data.name.strip()
     if not name:
         raise HTTPException(status_code=422, detail="Type a subject name")
@@ -1021,19 +1077,25 @@ def delete_subject(id: int, db: Session = Depends(get_db)):
 
 # ---------- Settings ----------
 
-# The settings table has one row with id 1. Until you save something there is no row yet
+# Settings and targets are one row for each person. It is made the first time you save something
+def get_or_make_row(model, db):
+    db.wait_for_turn()
+    row = db.query(model).first()
+    if row is None:
+        row = model()
+        db.add(row)
+    return row
+
+
+# Until you save something there is no row yet, and everything is empty
 @app.get("/settings", response_model=SettingsOut)
 def read_settings(db: Session = Depends(get_db)):
-    return db.get(Settings, 1) or Settings(id=1)
+    return db.query(Settings).first() or Settings()
 
 
 @app.patch("/settings", response_model=SettingsOut)
 def update_settings(data: SettingsUpdate, db: Session = Depends(get_db)):
-    settings = db.get(Settings, 1)
-    if settings is None:
-        settings = Settings(id=1)
-        db.add(settings)
-
+    settings = get_or_make_row(Settings, db)
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(settings, field, value)
 
@@ -1044,19 +1106,15 @@ def update_settings(data: SettingsUpdate, db: Session = Depends(get_db)):
 
 # ---------- Daily targets ----------
 
-# One row with id 1, the same way as settings
+# One row for everybody, the same way as settings
 @app.get("/targets", response_model=TargetsOut)
 def read_targets(db: Session = Depends(get_db)):
-    return db.get(Targets, 1) or Targets(id=1)
+    return db.query(Targets).first() or Targets()
 
 
 @app.patch("/targets", response_model=TargetsOut)
 def update_targets(data: TargetsUpdate, db: Session = Depends(get_db)):
-    targets = db.get(Targets, 1)
-    if targets is None:
-        targets = Targets(id=1)
-        db.add(targets)
-
+    targets = get_or_make_row(Targets, db)
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(targets, field, value)
 
@@ -1084,6 +1142,7 @@ def list_recent_tasks(db: Session = Depends(get_db)):
 
 @app.post("/tasks", response_model=TaskOut, status_code=201)
 def create_task(data: TaskCreate, db: Session = Depends(get_db)):
+    db.wait_for_turn()
     # Only three a day, so you have to pick what matters
     count = db.query(DailyTask).filter(DailyTask.date == data.date).count()
     if count >= 3:
@@ -1129,6 +1188,7 @@ def list_fun_items(db: Session = Depends(get_db)):
 
 @app.post("/fun", response_model=FunItemOut, status_code=201)
 def create_fun_item(data: FunItemCreate, db: Session = Depends(get_db)):
+    db.wait_for_turn()
     same_title = db.query(FunItem).filter(
         FunItem.kind == data.kind, func.lower(FunItem.title) == data.title.strip().lower()
     ).first()
@@ -1241,6 +1301,7 @@ def list_recent_workout_sets(db: Session = Depends(get_db)):
 
 @app.post("/workout-sets", response_model=WorkoutSetOut, status_code=201)
 def create_workout_set(data: WorkoutSetCreate, db: Session = Depends(get_db)):
+    db.wait_for_turn()
     exercise = data.exercise.strip()
     if not exercise:
         raise HTTPException(status_code=422, detail="Pick an exercise first")
@@ -1269,6 +1330,7 @@ def create_workout_set(data: WorkoutSetCreate, db: Session = Depends(get_db)):
 
 @app.delete("/workout-sets/{id}", status_code=204)
 def delete_workout_set(id: int, db: Session = Depends(get_db)):
+    db.wait_for_turn()
     workout_set = db.get(WorkoutSet, id)
     if workout_set is None:
         raise HTTPException(status_code=404, detail="Set not found")
@@ -1304,25 +1366,30 @@ ASSISTANT_ACTIONS = {
 }
 
 
-@app.post("/assistant", response_model=AssistantOut, response_model_exclude_unset=True)
+# 503 means that nothing is wrong, you only have to wait. The page doesn't make that one red
+def say_no(problem):
+    return HTTPException(status_code=503 if isinstance(problem, AssistantBusy) else 502, detail=str(problem))
+
+
+@app.post("/assistant", response_model=AssistantOut, response_model_exclude_unset=True, dependencies=[Depends(use_ai)])
 def ask_assistant(data: AssistantMessage, db: Session = Depends(get_db)):
     history = [message.model_dump() for message in data.history]
     try:
         return answer_message(data.message, history, db, ASSISTANT_ACTIONS, data.voice)
     except AssistantFailed as problem:
-        raise HTTPException(status_code=502, detail=str(problem))
+        raise say_no(problem)
 
 
 class TipIn(BaseModel):
     part: Literal["today", "study", "gym", "sports", "food", "sleep", "fun"]
 
 
-@app.post("/tip")
+@app.post("/tip", dependencies=[Depends(use_ai)])
 def get_tip(data: TipIn, db: Session = Depends(get_db)):
     try:
         return {"tip": give_tip(data.part, db)}
     except AssistantFailed as problem:
-        raise HTTPException(status_code=502, detail=str(problem))
+        raise say_no(problem)
 
 
 # Reads the recording that the page sends. It is read piece by piece, so a file that is too big
@@ -1338,7 +1405,7 @@ async def read_sound(request: Request):
     return sound
 
 
-@app.post("/transcribe", response_model=TranscribeOut)
+@app.post("/transcribe", response_model=TranscribeOut, dependencies=[Depends(use_ai)])
 def transcribe(request: Request, sound: bytes = Depends(read_sound), db: Session = Depends(get_db)):
     # "audio/webm;codecs=opus" is just "audio/webm" for us
     kind = request.headers.get("content-type", "").split(";")[0].strip().lower()
@@ -1347,7 +1414,7 @@ def transcribe(request: Request, sound: bytes = Depends(read_sound), db: Session
     try:
         return {"text": write_down(sound, kind, db)}
     except AssistantFailed as problem:
-        raise HTTPException(status_code=502, detail=str(problem))
+        raise say_no(problem)
 
 
 class SpeakIn(BaseModel):
@@ -1356,24 +1423,43 @@ class SpeakIn(BaseModel):
 
 
 # Reads a text aloud. The answer is a sound, and not JSON like everywhere else
-@app.post("/speak", response_class=Response)
+@app.post("/speak", response_class=Response, dependencies=[Depends(use_ai)])
 def speak(data: SpeakIn):
     try:
         return Response(say_aloud(data.text, data.voice), media_type="audio/wav")
     except AssistantFailed as problem:
-        raise HTTPException(status_code=502, detail=str(problem))
+        raise say_no(problem)
 
 
 # Only yes or no. The key itself never leaves the backend
-@app.get("/groq")
+@app.get("/groq", dependencies=[Depends(get_user_id)])
 def read_groq():
     return {"connected": is_groq_connected()}
 
 
 # ---------- My data: export, import and reset (see backup.py) ----------
 
+imports = Limit(10, 24 * 60 * 60)  # for one account in a day. A big file is a lot of work for the server
+
+
+def allow_import(user_id: int = Depends(get_user_id), db: Session = Depends(get_open_db)):
+    if db.get(User, user_id).is_demo:
+        raise AccountProblem("A demo can't import a file. Make an account for that", 403)
+    try:
+        imports.start(user_id)
+    except AccountProblem:
+        raise AccountProblem("You imported 10 files today. Try again tomorrow", 429)
+
+
+# Exporting, importing and resetting are big things, so they are in "What happened" in Settings
+def write_down_event(kind, visit, open_db, db):
+    note(kind, db.user_id, visit, open_db)
+    open_db.commit()
+
+
 @app.get("/data")
-def read_data(db: Session = Depends(get_db)):
+def read_data(db: Session = Depends(get_db), visit: Visit = Depends(get_visit), open_db: Session = Depends(get_open_db)):
+    write_down_event("export", visit, open_db, db)
     return JSONResponse(export_data(db))  # it is all text and numbers already, so FastAPI doesn't have to check it
 
 
@@ -1387,18 +1473,28 @@ def check_data(file: dict = Body(embed=True), db: Session = Depends(get_db)):
 
 
 # replace must be true if there is data already, because all of that goes away
-@app.post("/data/import")
-def replace_data(file: dict = Body(), replace: bool = Body(default=False), db: Session = Depends(get_db)):
+@app.post("/data/import", dependencies=[Depends(allow_import)])
+def replace_data(
+    file: dict = Body(), replace: bool = Body(default=False), db: Session = Depends(get_db),
+    visit: Visit = Depends(get_visit), open_db: Session = Depends(get_open_db),
+):
     try:
-        return {"rows": import_data(file, replace, db)}
+        rows = import_data(file, replace, db)
     except BackupFailed as problem:
         raise HTTPException(status_code=400, detail=str(problem))
+    write_down_event("import", visit, open_db, db)
+    return {"rows": rows}
 
 
 # word must be RESET. part is "everything", or one of PARTS in backup.py
 @app.post("/data/reset")
-def delete_data(word: str = Body(), part: str = Body(), db: Session = Depends(get_db)):
+def delete_data(
+    word: str = Body(), part: str = Body(), db: Session = Depends(get_db),
+    visit: Visit = Depends(get_visit), open_db: Session = Depends(get_open_db),
+):
     try:
-        return {"deleted": reset_data(word, part, db)}
+        deleted = reset_data(word, part, db)
     except BackupFailed as problem:
         raise HTTPException(status_code=400, detail=str(problem))
+    write_down_event("reset", visit, open_db, db)
+    return {"deleted": deleted}

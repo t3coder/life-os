@@ -1,7 +1,6 @@
 # Your sports, and the calories of a session. main.py, assistant.py and backup.py use it
 
 from sqlalchemy import func
-from sqlalchemy.orm import Session
 
 from models import FootballSession, Settings, Sport
 
@@ -70,7 +69,7 @@ def fit_to_sport(session, db):
 
 # Puts calories_burned on every session: MET x weight x hours, rounded to the nearest 5
 def add_calories(sessions, db):
-    settings = db.get(Settings, 1)
+    settings = db.query(Settings).first()
     weight = settings.weight_kg if settings else None
     efforts = {sport.name: sport.effort for sport in db.query(Sport)}
     for session in sessions:
@@ -81,10 +80,3 @@ def add_calories(sessions, db):
         # Empty until you save your weight
         session.calories_burned = None if weight is None else round(met * weight * session.minutes / 60 / 5) * 5
     return sessions
-
-
-# Runs when the backend starts
-def add_first_sport(engine):
-    with Session(engine) as db:
-        add_football(db)
-        db.commit()

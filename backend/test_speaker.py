@@ -5,11 +5,10 @@
 # Groq is pretend here, the same way as in test_assistant.py
 
 import json
-from unittest.mock import patch
 
 import httpx
 
-from test_assistant import PretendApp, RealClient  # first, because it switches to the pretend database
+from test_assistant import PretendApp, pretend_internet  # first, because it switches to the pretend database
 
 WAV = b"RIFF pretend sound"
 
@@ -23,10 +22,7 @@ class SpeakerTest(PretendApp):
                 raise groq
             return groq
 
-        def pretend_client(**options):
-            return RealClient(transport=httpx.MockTransport(answer), **options)
-
-        with patch("httpx.Client", pretend_client):
+        with pretend_internet(answer):
             return self.client.post("/speak", json={"text": "Added it.", "voice": "hannah", **data})
 
     def test_sound_comes_back(self):
@@ -52,5 +48,5 @@ class SpeakerTest(PretendApp):
         )
         for groq, words in cases:
             answer = self.speak(groq)
-            self.assertEqual(answer.status_code, 502)
+            self.assertEqual(answer.status_code, 503 if words == "busy" else 502)
             self.assertIn(words, answer.json()["detail"])

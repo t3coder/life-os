@@ -14,6 +14,7 @@ function quietMoment() {
 // Loads the files of all the objects, but only when nothing else is happening.
 // names: the object that you see now comes first
 export async function preload(names) {
+  if (navigator.connection?.saveData) return; // you asked your phone to use little data, so only load what you open
   for (const name of names) {
     await getPhotos(name).loadRing();
     await quietMoment();

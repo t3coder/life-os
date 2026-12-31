@@ -1,6 +1,6 @@
 // Reads the replies of the AI chat aloud: with a natural voice of Groq, or with a voice of this browser
 
-import { API } from "./api.js";
+import { askBackend } from "./account.js";
 import { getPreference } from "./preferences.js";
 import { forSpeaking, joinSounds, rankVoices, splitText } from "./speechText.js";
 import { showToast } from "./toast.js";
@@ -105,7 +105,7 @@ async function makeSound(words, speaker) {
 async function askGroq(text, voice) {
   let res;
   try {
-    res = await fetch(`${API}/speak`, {
+    res = await askBackend("/speak", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text, voice }),

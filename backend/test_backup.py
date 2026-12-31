@@ -14,14 +14,15 @@ from dotenv import dotenv_values
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError
-from sqlalchemy.orm import Session
 
 from test_assistant import TODAY, PretendApp  # first, because it switches to the pretend database
 import main
+from accounts import UserSession
 from backup import PARTS, get_tables
 from database import add_new_columns
-from models import Base
-from sports import add_first_sport
+from models import Base, NewsArticle
+from row_security import add_row_security
+from sports import add_football
 
 TEST_DATABASE = "lifeos_test"
 
@@ -60,6 +61,14 @@ def refuse_real_database(engine):
         raise RuntimeError(f"These tests delete everything, so they only run on {TEST_DATABASE}")
 
 
+# New empty tables, with Row Level Security on them like in the real app
+def make_tables(engine):
+    refuse_real_database(engine)
+    Base.metadata.drop_all(engine)
+    Base.metadata.create_all(engine)
+    add_row_security(engine, get_tables(), shared=[NewsArticle.__table__])
+
+
 class BackupTest(PretendApp):
     @classmethod
     def setUpClass(cls):
@@ -75,16 +84,12 @@ class BackupTest(PretendApp):
 
     def setUp(self):
         super().setUp()
-        refuse_real_database(self.test_engine)
-        Base.metadata.drop_all(self.test_engine)
-        Base.metadata.create_all(self.test_engine)
-        add_first_sport(self.test_engine)
-
-        def get_test_db():
-            with Session(self.test_engine) as db:
-                yield db
-
-        main.app.dependency_overrides[main.get_db] = get_test_db
+        make_tables(self.test_engine)
+        main.imports.most = 1000  # these tests import more files in a second than you do in a year
+        self.log_in_as(1, self.test_engine)
+        with UserSession(self.test_engine, 1) as db:
+            add_football(db)
+            db.commit()
         self.fill()
 
     # Adds something to every table, the same way as the pages do
@@ -114,13 +119,14 @@ class BackupTest(PretendApp):
         self.client.post("/study-sessions/start", json={"subject": "CN"})
         self.client.patch("/settings", json={"weight_kg": 68.4, "height_cm": 178})
         self.client.patch("/targets", json={"calories": 2400, "sleep_hours": 7.5})
-        with self.test_engine.begin() as connection:
-            connection.execute(text(
-                "INSERT INTO news_articles (title, url, published_at, fetched_at) VALUES ('Hiring', 'https://a.b', now(), now())"
-            ))
 
     def get_data(self):
         return self.client.get("/data").json()["tables"]
+
+    # Without the ids, because after an import every row has a new one
+    def get_things(self, tables=None):
+        tables = tables or self.get_data()
+        return {name: [{**row, "id": None} for row in rows] for name, rows in tables.items()}
 
     # Football is the one thing that stays after a reset
     def assert_empty(self):
@@ -157,18 +163,14 @@ class BackupTest(PretendApp):
         self.assert_empty()  # a check saves nothing
 
         self.assertEqual(self.client.post("/data/import", json={"file": file}).status_code, 200)
-        self.assertEqual(self.get_data(), file["tables"])
+        self.assertEqual(self.get_things(), self.get_things(file["tables"]))
 
     def test_after_an_import_i_can_add_things(self):
         file = self.client.get("/data").json()
         file["tables"]["todos"][0]["id"] = 500
-        # A new database, where the counter starts at 1
-        Base.metadata.drop_all(self.test_engine)
-        Base.metadata.create_all(self.test_engine)
-        self.client.post("/data/import", json={"file": file})
+        self.client.post("/data/import", json={"file": file, "replace": True})
         answer = self.client.post("/todos", json={"text": "New", "date": TODAY})
         self.assertEqual(answer.status_code, 201)
-        self.assertGreater(answer.json()["id"], 500)
 
     def test_import_replaces_only_if_i_say_so(self):
         file = self.client.get("/data").json()
@@ -177,7 +179,13 @@ class BackupTest(PretendApp):
         self.assertEqual(self.client.post("/data/import", json={"file": file}).status_code, 400)
         self.assertEqual(self.get_data(), before)
         self.assertEqual(self.client.post("/data/import", json={"file": file, "replace": True}).status_code, 200)
-        self.assertEqual(self.get_data(), file["tables"])
+        self.assertEqual(self.get_things(), self.get_things(file["tables"]))
+
+    def test_a_backup_from_before_there_were_accounts(self):
+        file = self.client.get("/data").json()
+        file["tables"]["news_articles"] = [{"id": 1, "title": "Hiring", "url": "https://a.b"}]
+        self.assertEqual(self.client.post("/data/import", json={"file": file, "replace": True}).status_code, 200)
+        self.assertEqual(self.get_things(), self.get_things({name: file["tables"][name] for name in self.get_data()}))
 
     def test_a_backup_from_before_the_other_sports(self):
         file = self.client.get("/data").json()
@@ -225,11 +233,11 @@ class BackupTest(PretendApp):
 
     def test_every_table_is_in_one_part(self):
         names = [model.__tablename__ for models in PARTS.values() for model in models]
-        self.assertEqual(sorted([*names, "news_articles"]), sorted(table.name for table in get_tables()))
+        self.assertEqual(sorted(names), sorted(table.name for table in get_tables()))
 
     def test_after_a_reset_every_list_is_empty(self):
         self.reset()
-        for path in ("/assignments", "/study-sessions", "/news", "/workouts", "/workout-sets", "/football", "/meals",
+        for path in ("/assignments", "/study-sessions", "/workouts", "/workout-sets", "/football", "/meals",
                      "/sleep", "/subjects", "/tasks", "/fun", "/todos"):
             answer = self.client.get(path)
             self.assertEqual((answer.status_code, answer.json()), (200, []), path)
