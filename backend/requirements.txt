@@ -1,5 +1,5 @@
 cryptography==51.0.1
-fastapi[standard]==0.168.5
+fastapi[standard]==0.169.1
 httpx==0.29.0
 psycopg[binary]==3.3.11
 python-dotenv==1.2.5
